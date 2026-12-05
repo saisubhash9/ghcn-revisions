@@ -185,20 +185,33 @@ class Store:
         self.db.execute(f"INSERT INTO checks ({', '.join(columns)}) VALUES ({placeholders})", values)
 
 
+_held: list[int] = []  # file descriptors of the writer locks this process holds
+
+
 @contextmanager
 def writer_lock(root: Path):
-    """An OS-level exclusive lock for the whole run. It is released automatically if the process dies,
-    so a crash never leaves a stale lock behind."""
+    """An OS-level exclusive lock for the whole run. It is released automatically when the process dies, so a
+    crash never leaves a stale lock behind. A child process that writes for the run (dbt) is handed the lock's
+    file descriptor, so the lock outlives a killed parent until that child exits too (see held_locks)."""
     root.mkdir(parents=True, exist_ok=True)
     with open(root / ".writer.lock", "w") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as e:
             raise AnotherRunActive(f"another ghcn run holds {root / '.writer.lock'}") from e
+        _held.append(handle.fileno())
         try:
             yield
         finally:
+            _held.remove(handle.fileno())
             fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def held_locks() -> tuple[int, ...]:
+    """For subprocess pass_fds. A flock belongs to the open file, not the process: while a child still has the
+    descriptor, the lock stays held. So if the parent is killed mid-build, the next run can't start (and roll
+    back or rebuild that version) underneath a dbt that is still writing."""
+    return tuple(_held)
 
 
 def _now() -> dt.datetime:

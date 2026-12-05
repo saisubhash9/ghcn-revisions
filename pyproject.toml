@@ -13,7 +13,9 @@ dependencies = [
     "dbt-core==1.12.8",
     "dbt-duckdb==1.11.1",
     "duckdb==2.0.1",
+    "fastapi==0.165.2",
     "pyarrow==26.0.1",
+    "uvicorn==0.55.0",
 ]
 
 [project.scripts]
@@ -21,7 +23,8 @@ ghcn = "ghcn_revisions.cli:main"
 
 [dependency-groups]
 dev = [
-    "moto[s3]==5.2.6",
+    "httpx==0.29.0",
+    "moto[s3,server]==5.2.6",
     "pytest==9.2.0",
     "ruff==0.17.6",
 ]
@@ -40,6 +43,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# Starlette suggests its own httpx fork for TestClient; plain httpx works and is what the API tests use.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 
 [tool.uv]
 # Use a uv-managed CPython (downloaded once) rather than whatever Python is on PATH, so the

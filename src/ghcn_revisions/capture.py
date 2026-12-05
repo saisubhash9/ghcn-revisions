@@ -22,6 +22,7 @@ from pathlib import Path
 
 import duckdb
 
+from . import faults
 from .bucket import Bucket
 from .contract import ContractError, check_rows, check_schema
 from .fingerprint import ALGORITHM, algorithm, fingerprint
@@ -95,6 +96,7 @@ def _attempt(bucket: Bucket, store: Store, partition: Partition, previous, settl
         return Check(partition, "same_generation", fields={**meta, **previous.report()})
 
     tmp = download(bucket, generation, store.staging)
+    faults.point("capture:downloaded")
     try:
         files = files_in(tmp)
         check_schema(files)
@@ -121,6 +123,7 @@ def _attempt(bucket: Bucket, store: Store, partition: Partition, previous, settl
             meta["detail"] = "kept the identical copy left by an interrupted run"
         else:
             promote(tmp, destination)
+            faults.point("capture:promoted")
         return Check(partition, "changed" if comparable else "baseline", fields=meta)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -136,6 +139,7 @@ def capture(bucket: Bucket, store: Store, run_id: str, partitions: list[Partitio
             check = Check(partition, "error", fields={"detail": f"{type(e).__name__}: {e}"})
         store.record(run_id, partition, check.outcome, check.attempts, check.seconds, **check.fields)
         checks.append(check)
+        faults.point(f"capture:after:{len(checks)}")
     return checks
 
 

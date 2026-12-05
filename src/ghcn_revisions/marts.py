@@ -19,7 +19,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import faults
 from .published import Manifest, name
+from .store import held_locks
 
 PROJECT = Path(__file__).parent / "dbt_project"
 RUN_DBT = "import sys; from dbt.cli.main import cli; sys.exit(cli())"
@@ -59,21 +61,23 @@ def build(root: Path, manifest: Manifest) -> Build:
     log = work / "logs" / f"build-{name(manifest.version)}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    with open(log, "w") as out:
-        process = subprocess.run(
-            [
-                sys.executable, "-c", RUN_DBT, "build",
-                "--project-dir", str(PROJECT),
-                "--profiles-dir", str(PROJECT),
-                "--target-path", str(work / "target"),
-                "--log-path", str(work / "logs"),
-                "--vars", json.dumps(variables),
-                "--no-use-colors",
-            ],
-            env={**os.environ, "GHCN_MARTS_PATH": str(target), "DBT_SEND_ANONYMOUS_USAGE_STATS": "false"},
-            stdout=out,
-            stderr=subprocess.STDOUT,
-        )  # fmt: skip
+    with open(log, "w") as out, subprocess.Popen(
+        [
+            sys.executable, "-c", RUN_DBT, "build",
+            "--project-dir", str(PROJECT),
+            "--profiles-dir", str(PROJECT),
+            "--target-path", str(work / "target"),
+            "--log-path", str(work / "logs"),
+            "--vars", json.dumps(variables),
+            "--no-use-colors",
+        ],
+        env={**os.environ, "GHCN_MARTS_PATH": str(target), "DBT_SEND_ANONYMOUS_USAGE_STATS": "false"},
+        stdout=out,
+        stderr=subprocess.STDOUT,
+        pass_fds=held_locks(),  # if this process is killed, the writer lock stays held until dbt exits
+    ) as process:  # fmt: skip
+        faults.point("publish:marts_started")
+        process.wait()
     seconds = round(time.monotonic() - started, 1)
 
     failures, warnings = [], []

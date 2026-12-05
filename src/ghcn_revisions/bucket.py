@@ -4,6 +4,7 @@ faults NOAA's daily rewrite causes (objects deleted or replaced between our list
 from __future__ import annotations
 
 import datetime as dt
+import os
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -37,10 +38,16 @@ class Bucket(Protocol):
     def get(self, key: str, etag: str) -> bytes: ...
 
 
+# Points the pipeline at a local stand-in for NOAA's bucket (the crash tests, the Airflow test and `make demo`
+# run one). Never set in production.
+ENDPOINT_VARIABLE = "GHCN_S3_ENDPOINT_URL"
+
+
 def anonymous_client():
     """NOAA's bucket is public: unsigned requests, no AWS account or credentials."""
     config = Config(signature_version=UNSIGNED, retries={"max_attempts": 5, "mode": "standard"})
-    return boto3.client("s3", region_name="us-east-1", config=config)
+    endpoint = os.environ.get(ENDPOINT_VARIABLE) or None
+    return boto3.client("s3", region_name="us-east-1", config=config, endpoint_url=endpoint)
 
 
 class S3Bucket:

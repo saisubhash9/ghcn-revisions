@@ -19,10 +19,10 @@ from __future__ import annotations
 import datetime as dt
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import diff, published, stations
+from . import diff, faults, published, stations
 from .bucket import Bucket
 from .generation import files_in
 from .marts import build
@@ -110,7 +110,7 @@ def publish(
     root: Path,
     allow_large_retractions: bool = False,
     max_retraction_share: float = 0.01,
-    fault: Callable[[str], None] = lambda point: None,
+    fault: Callable[[str], None] = lambda point: faults.point(f"publish:{point}"),
 ) -> Result:
     result = Result(version=None, recovered=recover(store, root))
     previous = published.current(root)
@@ -157,6 +157,11 @@ def publish(
     if not taken and not stations_changed:  # everything was held back: no new version
         _roll_back(store, root, version, "every changed partition was held back", keep_holds=True)
         return result
+    manifest.changes = {
+        str(p.partition): {"kind": p.kind, "rows": p.rows, **asdict(p.counts)} for p in result.partitions
+    }
+    if any(p.counts.total and p.kind == "changed" for p in result.partitions):
+        manifest.audit = str(_export_audit(store, root, version).relative_to(root))
     published.write_manifest(root, manifest)
     fault("after_manifest")
 
@@ -213,23 +218,60 @@ def _take_in(store, root, version, c: Candidate, manifest, allow_large, max_shar
     return PartitionResult(c.partition, kind, c.rows, counts, detail)
 
 
+def _export_audit(store: Store, root: Path, version: int) -> Path:
+    """Readers (the API) get the audit as a file, so they never open the writer's database."""
+    path = published.audit_path(root, version)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    store.db.execute(
+        f"""COPY (SELECT * FROM changes WHERE version = {int(version)}
+                   ORDER BY year, element, station_id, obs_date)
+            TO '{_sql_string(tmp)}' (FORMAT parquet)"""
+    )
+    tmp.rename(path)
+    return path
+
+
+def _sql_string(path: Path) -> str:
+    return str(path).replace("'", "''")
+
+
 def _mark_published(store: Store, version: int) -> None:
     store.db.execute(
         "UPDATE versions SET status = 'published', published_at = ? WHERE version = ?", [_now(), version]
     )
 
 
-def _roll_back(store: Store, root: Path, version: int, reason: str, keep_holds: bool = False) -> None:
-    """Undoes a version that never went live. A hold is kept on request: it is what someone has to look at."""
-    store.db.execute("DELETE FROM changes WHERE version = ?", [version])
-    store.db.execute(
-        "DELETE FROM publishes WHERE version = ? AND (NOT ? OR kind <> 'held')", [version, keep_holds]
-    )
-    store.db.execute(
-        "UPDATE versions SET status = 'rolled_back', detail = ? WHERE version = ?", [reason, version]
-    )
+def _roll_back(
+    store: Store,
+    root: Path,
+    version: int,
+    reason: str,
+    keep_holds: bool = False,
+    fault: Callable[[str], None] = lambda point: faults.point(f"publish:{point}"),
+) -> None:
+    """Undoes a version that never went live. A hold is kept on request: it is what someone has to look at.
+
+    Files first, status last: if this is killed halfway, the version is still 'pending', so the next
+    recovery finishes the job. The other order could leave a 'rolled_back' version whose manifest readers
+    still find."""
     published.manifest_path(root, version).unlink(missing_ok=True)
+    published.audit_path(root, version).unlink(missing_ok=True)
     shutil.rmtree(published.published_dir(root) / "versions" / published.name(version), ignore_errors=True)
+    fault("rollback_files_removed")
+    store.db.execute("BEGIN TRANSACTION")
+    try:
+        store.db.execute("DELETE FROM changes WHERE version = ?", [version])
+        store.db.execute(
+            "DELETE FROM publishes WHERE version = ? AND (NOT ? OR kind <> 'held')", [version, keep_holds]
+        )
+        store.db.execute(
+            "UPDATE versions SET status = 'rolled_back', detail = ? WHERE version = ?", [reason, version]
+        )
+        store.db.execute("COMMIT")
+    except BaseException:
+        store.db.execute("ROLLBACK")
+        raise
 
 
 def _prune_marts(store: Store, root: Path) -> None:

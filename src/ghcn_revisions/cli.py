@@ -80,6 +80,19 @@ def build_parser() -> argparse.ArgumentParser:
     status = commands.add_parser("status", help="what the captures have recorded")
     data_dir(status)
 
+    report = commands.add_parser(
+        "report", help="how often NOAA really changed the data, from every capture so far"
+    )
+    data_dir(report)
+    report.add_argument(
+        "--out", type=Path, help="also write the report as JSON (e.g. results/revisions.json)"
+    )
+
+    serve = commands.add_parser("serve", help="the read API and chart page, on the live published version")
+    data_dir(serve)
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+
     changes = commands.add_parser("changes", help="what each published version changed (the revision report)")
     data_dir(changes)
     changes.add_argument("--version", dest="show_version", type=int, help="list this version's changed rows")
@@ -96,6 +109,10 @@ def main(argv: list[str] | None = None) -> int:
             return _write(args)
         if args.command == "status":
             return _status(args)
+        if args.command == "serve":
+            return _serve(args)
+        if args.command == "report":
+            return _report(args)
         return _changes(args)
     except ValueError as e:
         print(f"ghcn: {e}", file=sys.stderr)
@@ -137,7 +154,8 @@ def _run_capture(args, store: Store, bucket: S3Bucket) -> int:
     removed = clean_staging(store.staging)
     if removed:
         print(f"removed {removed} unverified leftovers from an interrupted run", file=sys.stderr)
-    run_id = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    # Microseconds: a rerun after a crash, or Airflow's one-partition runs, can start within the same second.
+    run_id = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     store.start_run(run_id, " ".join(sys.argv[1:]) or args.command)
     checks = capture(
         bucket,
@@ -192,6 +210,50 @@ def _run_publish(args, store: Store, bucket: S3Bucket, root: Path) -> int:
         file=sys.stderr,
     )
     return 1 if any(p.kind == "held" for p in result.partitions) else 0
+
+
+def _report(args) -> int:
+    import json
+
+    from .report import revisions
+
+    root = args.data_dir or default_data_dir()
+    db = _open_state(root)
+    if db is None:
+        return 0
+    try:
+        r = revisions(db, published.current_version(root))
+    finally:
+        db.close()
+    a = r["audit"]
+    print(f"{r['nights']} nights of captures, {r['first_night']} to {r['last_night']}")
+    print(
+        f"NOAA republished a partition {r['republished']} times; {r['changed']} changed any row, "
+        f"{r['renamed']} were renames that changed nothing"
+    )
+    print(f"audited across {r['published_versions']} published versions: {a['inserts']:,} inserted, "
+          f"{a['value_corrections']:,} values corrected, {a['flag_only_changes']:,} flag-only changes, "
+          f"{a['withdrawals']:,} withdrawn; {a['in_past_years']:,} of these in past years, at "
+          f"{a['stations']:,} stations; {r['held_back']} partitions held back")  # fmt: skip
+    print("night       checked  renamed  changed  failed")
+    for n in r["per_night"]:
+        print(f"{n['night']}  {n['checked']:>7}  {n['renamed']:>7}  {n['changed']:>7}  {n['failed']:>6}")
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(r, indent=2, default=str) + "\n")
+        print(f"wrote {args.out}", file=sys.stderr)
+    return 0
+
+
+def _serve(args) -> int:
+    import uvicorn
+
+    from .api import create_app
+
+    root = args.data_dir or default_data_dir()
+    print(f"serving {root / 'published'} on http://{args.host}:{args.port}", file=sys.stderr)
+    uvicorn.run(create_app(root), host=args.host, port=args.port, log_level="warning")
+    return 0
 
 
 def _open_state(root: Path):
