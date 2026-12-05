@@ -1,0 +1,732 @@
+{
+  "demo": "four scripted nights on a real slice of NOAA GHCN-Daily (night 3's revisions are scripted)",
+  "sample": {
+    "stations": 8,
+    "partitions": 33,
+    "rows": 90993,
+    "noaa_flagged": 240
+  },
+  "revisions_scripted": [
+    {
+      "partition": "2025/TMAX",
+      "station": "USW00013874",
+      "date": "20250714",
+      "change": "correct 36.1 \u00b0C to 35.0 \u00b0C"
+    },
+    {
+      "partition": "2026/PRCP",
+      "station": "USW00012839",
+      "date": "20260620",
+      "change": "flag its 14.2 mm as an outlier (Q flag O)"
+    },
+    {
+      "partition": "2026/TMIN",
+      "station": "USW00003017",
+      "date": "20261202",
+      "change": "add a late report of -6.1 \u00b0C"
+    },
+    {
+      "partition": "2026/TMAX",
+      "station": "USW00024233",
+      "date": "20260310",
+      "change": "withdraw it"
+    }
+  ],
+  "nights": {
+    "1: NOAA publishes the data": {
+      "exit": 0,
+      "outcomes": {
+        "baseline": 33
+      },
+      "live_version": "v000001",
+      "live_changes": {
+        "2016/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2911,
+          "value_updates": 0
+        },
+        "2016/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2564,
+          "value_updates": 0
+        },
+        "2016/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2774,
+          "value_updates": 0
+        },
+        "2017/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2912,
+          "value_updates": 0
+        },
+        "2017/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2556,
+          "value_updates": 0
+        },
+        "2017/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2780,
+          "value_updates": 0
+        },
+        "2018/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2909,
+          "value_updates": 0
+        },
+        "2018/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2573,
+          "value_updates": 0
+        },
+        "2018/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2762,
+          "value_updates": 0
+        },
+        "2019/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2894,
+          "value_updates": 0
+        },
+        "2019/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2555,
+          "value_updates": 0
+        },
+        "2019/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2769,
+          "value_updates": 0
+        },
+        "2020/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2898,
+          "value_updates": 0
+        },
+        "2020/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2564,
+          "value_updates": 0
+        },
+        "2020/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2787,
+          "value_updates": 0
+        },
+        "2021/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2863,
+          "value_updates": 0
+        },
+        "2021/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2602,
+          "value_updates": 0
+        },
+        "2021/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2766,
+          "value_updates": 0
+        },
+        "2022/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2787,
+          "value_updates": 0
+        },
+        "2022/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2742,
+          "value_updates": 0
+        },
+        "2022/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2721,
+          "value_updates": 0
+        },
+        "2023/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2878,
+          "value_updates": 0
+        },
+        "2023/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2833,
+          "value_updates": 0
+        },
+        "2023/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2750,
+          "value_updates": 0
+        },
+        "2024/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2843,
+          "value_updates": 0
+        },
+        "2024/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2825,
+          "value_updates": 0
+        },
+        "2024/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2753,
+          "value_updates": 0
+        },
+        "2025/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2902,
+          "value_updates": 0
+        },
+        "2025/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2896,
+          "value_updates": 0
+        },
+        "2025/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2896,
+          "value_updates": 0
+        },
+        "2026/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2432,
+          "value_updates": 0
+        },
+        "2026/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2648,
+          "value_updates": 0
+        },
+        "2026/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2648,
+          "value_updates": 0
+        }
+      },
+      "held_back": []
+    },
+    "2: NOAA rewrites every file, same rows": {
+      "exit": 0,
+      "outcomes": {
+        "renamed": 33
+      },
+      "live_version": "v000001",
+      "live_changes": {
+        "2016/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2911,
+          "value_updates": 0
+        },
+        "2016/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2564,
+          "value_updates": 0
+        },
+        "2016/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2774,
+          "value_updates": 0
+        },
+        "2017/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2912,
+          "value_updates": 0
+        },
+        "2017/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2556,
+          "value_updates": 0
+        },
+        "2017/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2780,
+          "value_updates": 0
+        },
+        "2018/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2909,
+          "value_updates": 0
+        },
+        "2018/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2573,
+          "value_updates": 0
+        },
+        "2018/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2762,
+          "value_updates": 0
+        },
+        "2019/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2894,
+          "value_updates": 0
+        },
+        "2019/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2555,
+          "value_updates": 0
+        },
+        "2019/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2769,
+          "value_updates": 0
+        },
+        "2020/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2898,
+          "value_updates": 0
+        },
+        "2020/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2564,
+          "value_updates": 0
+        },
+        "2020/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2787,
+          "value_updates": 0
+        },
+        "2021/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2863,
+          "value_updates": 0
+        },
+        "2021/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2602,
+          "value_updates": 0
+        },
+        "2021/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2766,
+          "value_updates": 0
+        },
+        "2022/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2787,
+          "value_updates": 0
+        },
+        "2022/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2742,
+          "value_updates": 0
+        },
+        "2022/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2721,
+          "value_updates": 0
+        },
+        "2023/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2878,
+          "value_updates": 0
+        },
+        "2023/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2833,
+          "value_updates": 0
+        },
+        "2023/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2750,
+          "value_updates": 0
+        },
+        "2024/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2843,
+          "value_updates": 0
+        },
+        "2024/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2825,
+          "value_updates": 0
+        },
+        "2024/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2753,
+          "value_updates": 0
+        },
+        "2025/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2902,
+          "value_updates": 0
+        },
+        "2025/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2896,
+          "value_updates": 0
+        },
+        "2025/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2896,
+          "value_updates": 0
+        },
+        "2026/PRCP": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2432,
+          "value_updates": 0
+        },
+        "2026/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2648,
+          "value_updates": 0
+        },
+        "2026/TMIN": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "baseline",
+          "retractions": 0,
+          "rows": 2648,
+          "value_updates": 0
+        }
+      },
+      "held_back": []
+    },
+    "3: NOAA revises four readings (scripted)": {
+      "exit": 0,
+      "outcomes": {
+        "changed": 4,
+        "renamed": 29
+      },
+      "live_version": "v000002",
+      "live_changes": {
+        "2025/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "changed",
+          "retractions": 0,
+          "rows": 2896,
+          "value_updates": 1
+        },
+        "2026/PRCP": {
+          "flag_updates": 1,
+          "inserts": 0,
+          "kind": "changed",
+          "retractions": 0,
+          "rows": 2432,
+          "value_updates": 0
+        },
+        "2026/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "changed",
+          "retractions": 1,
+          "rows": 2647,
+          "value_updates": 0
+        },
+        "2026/TMIN": {
+          "flag_updates": 0,
+          "inserts": 1,
+          "kind": "changed",
+          "retractions": 0,
+          "rows": 2649,
+          "value_updates": 0
+        }
+      },
+      "held_back": []
+    },
+    "4: NOAA publishes half of 2026/PRCP": {
+      "exit": 1,
+      "outcomes": {
+        "changed": 1,
+        "same_generation": 32
+      },
+      "live_version": "v000002",
+      "live_changes": {
+        "2025/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "changed",
+          "retractions": 0,
+          "rows": 2896,
+          "value_updates": 1
+        },
+        "2026/PRCP": {
+          "flag_updates": 1,
+          "inserts": 0,
+          "kind": "changed",
+          "retractions": 0,
+          "rows": 2432,
+          "value_updates": 0
+        },
+        "2026/TMAX": {
+          "flag_updates": 0,
+          "inserts": 0,
+          "kind": "changed",
+          "retractions": 1,
+          "rows": 2647,
+          "value_updates": 0
+        },
+        "2026/TMIN": {
+          "flag_updates": 0,
+          "inserts": 1,
+          "kind": "changed",
+          "retractions": 0,
+          "rows": 2649,
+          "value_updates": 0
+        }
+      },
+      "held_back": [
+        "2026/PRCP"
+      ]
+    }
+  },
+  "api": {
+    "snapshot": {
+      "version": "v000002",
+      "partitions": 33,
+      "rows": 90993,
+      "stations": 8,
+      "newest_observation": "2026-12-02"
+    },
+    "atlanta_2025_07_14_tmax": {
+      "v000001": 36.1,
+      "v000002": 35.0
+    },
+    "audit_v000002": [
+      {
+        "year": 2025,
+        "element": "TMAX",
+        "station_id": "USW00013874",
+        "obs_date": "2025-07-14",
+        "kind": "update",
+        "old_value": 361,
+        "new_value": 350,
+        "old_q_flag": null,
+        "new_q_flag": null
+      },
+      {
+        "year": 2026,
+        "element": "PRCP",
+        "station_id": "USW00012839",
+        "obs_date": "2026-06-20",
+        "kind": "update",
+        "old_value": 142,
+        "new_value": 142,
+        "old_q_flag": null,
+        "new_q_flag": "O"
+      },
+      {
+        "year": 2026,
+        "element": "TMAX",
+        "station_id": "USW00024233",
+        "obs_date": "2026-03-10",
+        "kind": "retract",
+        "old_value": 89,
+        "new_value": null,
+        "old_q_flag": null,
+        "new_q_flag": null
+      },
+      {
+        "year": 2026,
+        "element": "TMIN",
+        "station_id": "USW00003017",
+        "obs_date": "2026-12-02",
+        "kind": "insert",
+        "old_value": null,
+        "new_value": -61,
+        "old_q_flag": null,
+        "new_q_flag": null
+      }
+    ]
+  }
+}
