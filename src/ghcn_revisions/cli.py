@@ -260,8 +260,11 @@ def _changes(args) -> int:
         versions = db.execute(
             """SELECT v.version, v.published_at, count(p.*) FILTER (WHERE p.kind <> 'held'),
                       count(p.*) FILTER (WHERE p.kind = 'baseline'),
-                      coalesce(sum(p.inserts), 0), coalesce(sum(p.value_updates), 0),
-                      coalesce(sum(p.flag_updates), 0), coalesce(sum(p.retractions), 0),
+                      -- a held partition's diff was never published: leave it out of the totals
+                      coalesce(sum(p.inserts) FILTER (WHERE p.kind <> 'held'), 0),
+                      coalesce(sum(p.value_updates) FILTER (WHERE p.kind <> 'held'), 0),
+                      coalesce(sum(p.flag_updates) FILTER (WHERE p.kind <> 'held'), 0),
+                      coalesce(sum(p.retractions) FILTER (WHERE p.kind <> 'held'), 0),
                       count(p.*) FILTER (WHERE p.kind = 'held')
                  FROM versions v LEFT JOIN publishes p USING (version)
                 WHERE v.status = 'published'
