@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes full version tags only
         with:
           enable-cache: true
       # Python 3.13 comes from .python-version; --locked fails if uv.lock is out of date.
