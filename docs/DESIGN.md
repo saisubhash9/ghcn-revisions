@@ -78,11 +78,12 @@ fails when that layer is removed:
    Without layer 2, a same-size replacement is still caught here, so the layers overlap on purpose.
 
 Downloads go to a temporary directory and become visible only through one `rename` after validation. A failed
-attempt leaves nothing behind, and leftovers of a killed run are deleted at the next start. If a copy already
-exists under that UUID (a run killed after its rename but before recording, or a reused UUID), it is
-fingerprinted:
-- if it matches, it is kept;
-- if not, it is moved aside as `<uuid>.superseded-<time>` and replaced. Evidence is never deleted.
+attempt leaves nothing behind, and leftovers of a killed run are deleted at the next start.
+- **Snapshot folders are content-addressed:** `<uuid>-<fingerprint digest>`, so a folder is never modified,
+  renamed or deleted once written. If NOAA ever rewrote files without a new UUID, the new content would get its
+  own folder (a phase 2 review finding; it first replaced the folder, which a published version still read).
+- **A folder that already exists** under that name is the identical copy left by a run killed after its rename,
+  and is kept.
 
 **Fingerprint (G2)** — `fingerprint.py`, algorithm `md5sum-v2`. Each field is encoded as `<length>:<value>` (NULL
 and the empty string as `-`), each row is MD5-hashed, and the two 64-bit halves are summed:
@@ -197,3 +198,24 @@ version.
   - every station in the observations is in NOAA's station list;
   - no QC-passed day has TMIN above TMAX;
   - no QC-passed value breaks the physical-range tripwire.
+
+**Review (2026-12-05).** Composer 2.5 and Grok 4.7 reviewed phase 2, and every claim was checked against the code.
+Fixed, each with a test that fails without the fix:
+- **(Grok, high)** A published version read files inside a snapshot folder that phase 1's same-UUID handling
+  could rename. Readers would have broken, and the next diff would have compared the folder with itself and
+  recorded no changes. Fixed at the root with content-addressed snapshot folders.
+- **(Grok)** `ghcn changes` counted held-back diffs in its totals.
+- **(Composer)** The station path was not SQL-escaped like the partition paths.
+- **(Composer)** Station lines had no length check. They are now padded if trimmed and rejected if too long.
+
+Found while fixing: a broken station list failed the whole publish. Now the previous list is kept, observations
+still publish, and a warning is reported.
+
+Rejected after checking:
+- **"Candidates can publish a stale snapshot."** The newest baseline or changed check always carries the last good
+  fingerprint ("renamed" means same fingerprint), and a held diff stays held.
+- **"Pruned marts break a reader pinned to an old manifest."** Marts are guaranteed for the live version and two
+  before it, and readers resolve `CURRENT` per request.
+
+**Nightly from an empty data directory:** capture (33 baselines) plus publish (`v000001`, 19/19 checks), 79 s, 8.4
+GB peak, 753 MB on disk. A night when NOAA changed nothing takes 2.7 s and creates no version.

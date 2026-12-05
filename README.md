@@ -30,7 +30,8 @@ Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 for this project
 
 ```sh
 make sync                 # install the pinned environment
-make check                # lint, format check and tests, exactly what CI runs
+make check                # lint, format check and tests on the working folder
+make ci                   # the same checks on a fresh clone of what is committed (run before git push)
 uv run ghcn capture       # check all 33 partitions; the first run downloads about 800 MB to ~/ghcn-data
 uv run ghcn publish       # diff, audit, build and check with dbt, then publish a new version if anything changed
 uv run ghcn changes       # the revision report: what each published version inserted, corrected or withdrew
@@ -61,11 +62,14 @@ scripts/install-capture.sh  # macOS: run `ghcn nightly` (capture, then publish) 
 | Publishing again, or after a mere renaming, creates no version | `test_publish.py` |
 | A partition that would withdraw more than 1% of its rows is held back, not published | `test_publish.py` |
 | A crash before the swap leaves readers on the old version and the audit clean; a crash after it is recorded | `test_publish.py` |
+| Files a published version reads are never modified, renamed or deleted, even if NOAA rewrites a UUID | `test_publish.py`, `test_capture.py` |
+| A broken station list never blocks new observations | `test_publish.py` |
 | A failing dbt data test (for example 999.9 °C with a blank QC flag) blocks the version | `test_publish.py` |
 | The fixed-width station list parses to the right places (Atlanta, Sydney, Vostok) and rejects broken lines | `test_stations.py` |
 
-First real publish (2026-12-05, Apple M2 Max): 216,945,703 observations in 33 partitions plus 133,041 stations,
-all 19 dbt checks passing, 22 s with DuckDB capped at 6 GB.
+First real run (2026-12-05, Apple M2 Max), `ghcn nightly` from an empty data directory: 216,945,703 observations
+in 33 partitions plus 133,041 stations captured and published, all 19 dbt checks passing, in 79 s (DuckDB capped
+at 6 GB). A night when NOAA changed nothing takes 2.7 s and publishes nothing.
 
 ## Data
 
