@@ -1,0 +1,301 @@
+{
+  "benchmark": "backfill",
+  "started_at": "2026-12-05T19:59:34+00:00",
+  "machine": {
+    "cpu": "Apple M2 Max",
+    "cores": 12,
+    "memory_gb": 32,
+    "os": "macOS 26.7.3"
+  },
+  "software": {
+    "commit": "64ef6af-dirty",
+    "python": "3.13.18",
+    "duckdb": "2.0.1",
+    "dbt-core": "1.12.8",
+    "dbt-duckdb": "1.11.1",
+    "pyarrow": "26.0.1",
+    "boto3": "1.44.19"
+  },
+  "clean": {
+    "partitions": 33,
+    "rows": 216945703,
+    "downloaded_bytes": 777146225,
+    "seconds": 76.9,
+    "peak_gb": 7.27,
+    "steps": [
+      {
+        "command": "ghcn capture",
+        "exit": 0,
+        "seconds": 49.8,
+        "peak_gb": 1.24,
+        "output": [
+          "2026/PRCP  baseline         0c38e8cf   9,247,143 rows     2.1s  ",
+          "2026/TMAX  baseline         0c38e8cf   3,462,275 rows     1.0s  ",
+          "2026/TMIN  baseline         0c38e8cf   3,460,501 rows     1.0s"
+        ]
+      },
+      {
+        "command": "ghcn publish",
+        "exit": 0,
+        "seconds": 27.1,
+        "peak_gb": 7.27,
+        "output": [
+          "2026/PRCP  baseline  9,247,143 rows  ",
+          "2026/TMAX  baseline  3,462,275 rows  ",
+          "2026/TMIN  baseline  3,460,501 rows"
+        ]
+      }
+    ],
+    "published_version": 1
+  },
+  "resumed": {
+    "killed_after_partitions": 16,
+    "rerun_outcomes": {
+      "same_generation": 16,
+      "baseline": 17
+    },
+    "rerun_skipped": 16,
+    "rerun_downloaded": 17,
+    "same_generation_as_clean_run": 33,
+    "fingerprints_equal_to_clean_run": 33,
+    "published_version": 1,
+    "steps": [
+      {
+        "command": "ghcn capture",
+        "exit": -9,
+        "seconds": 26.6,
+        "peak_gb": 1.14,
+        "output": []
+      },
+      {
+        "command": "ghcn capture",
+        "exit": 0,
+        "seconds": 26.5,
+        "peak_gb": 1.19,
+        "output": [
+          "2026/PRCP  baseline         0c38e8cf   9,247,143 rows     2.1s  ",
+          "2026/TMAX  baseline         0c38e8cf   3,462,275 rows     1.0s  ",
+          "2026/TMIN  baseline         0c38e8cf   3,460,501 rows     1.0s"
+        ]
+      },
+      {
+        "command": "ghcn publish",
+        "exit": 0,
+        "seconds": 25.4,
+        "peak_gb": 8.08,
+        "output": [
+          "2026/PRCP  baseline  9,247,143 rows  ",
+          "2026/TMAX  baseline  3,462,275 rows  ",
+          "2026/TMIN  baseline  3,460,501 rows"
+        ]
+      }
+    ]
+  },
+  "idle_nightly": {
+    "seconds": 2.5,
+    "outcomes": {
+      "same_generation": 33
+    },
+    "exit": 0
+  },
+  "inputs": {
+    "2016/PRCP": {
+      "uuid": "ae36e93ac0754d7f8713c303698db369",
+      "fingerprint": "md5sum-v2:10560246:509354b13029b35f5583bb:508ef2e2fe6cf3d8870cd5",
+      "rows": 10560246,
+      "bytes": 38737550
+    },
+    "2016/TMAX": {
+      "uuid": "ae36e93ac0754d7f8713c303698db369",
+      "fingerprint": "md5sum-v2:4808181:24b03435b39c6572acae3b:24b133a314f8b677e7a6bd",
+      "rows": 4808181,
+      "bytes": 16581142
+    },
+    "2016/TMIN": {
+      "uuid": "ae36e93ac0754d7f8713c303698db369",
+      "fingerprint": "md5sum-v2:4802203:24a3188ba6f6a037521ca2:24a2f4ceaac73cfe2b49b4",
+      "rows": 4802203,
+      "bytes": 16620807
+    },
+    "2017/PRCP": {
+      "uuid": "eebf47a10dc1459dad5e88fc8bad4295",
+      "fingerprint": "md5sum-v2:10578971:50b46c426fc35082855c1a:50b31b7c49ed447a89475b",
+      "rows": 10578971,
+      "bytes": 38759557
+    },
+    "2017/TMAX": {
+      "uuid": "eebf47a10dc1459dad5e88fc8bad4295",
+      "fingerprint": "md5sum-v2:4700931:23de283f9aad92ac76ef13:23df736b17553fb208465c",
+      "rows": 4700931,
+      "bytes": 16193061
+    },
+    "2017/TMIN": {
+      "uuid": "eebf47a10dc1459dad5e88fc8bad4295",
+      "fingerprint": "md5sum-v2:4730411:24187a63ed3c95dd668e40:241b998883878e0a272aa2",
+      "rows": 4730411,
+      "bytes": 16342365
+    },
+    "2018/PRCP": {
+      "uuid": "ab11325396a6465a897efb5afb8557f2",
+      "fingerprint": "md5sum-v2:10708358:51af366e2291f580858cbc:51b1269bcf152c565a3396",
+      "rows": 10708358,
+      "bytes": 39432251
+    },
+    "2018/TMAX": {
+      "uuid": "ab11325396a6465a897efb5afb8557f2",
+      "fingerprint": "md5sum-v2:4688505:23c5aeb9415c5bac52c354:23c5272a436a5872ffabc8",
+      "rows": 4688505,
+      "bytes": 16233650
+    },
+    "2018/TMIN": {
+      "uuid": "ab11325396a6465a897efb5afb8557f2",
+      "fingerprint": "md5sum-v2:4724602:240ad77305547f42bf41d1:240dc55a4698f8166326c4",
+      "rows": 4724602,
+      "bytes": 16407994
+    },
+    "2019/PRCP": {
+      "uuid": "625340193ea04b72b468d85b6356a685",
+      "fingerprint": "md5sum-v2:10693068:51908c55913bf4838833f5:5190d8bb6679b4816bd0e5",
+      "rows": 10693068,
+      "bytes": 39529709
+    },
+    "2019/TMAX": {
+      "uuid": "625340193ea04b72b468d85b6356a685",
+      "fingerprint": "md5sum-v2:4610386:232ba309a1e134e8a320da:232ab8a9ad8166c220daf3",
+      "rows": 4610386,
+      "bytes": 15950682
+    },
+    "2019/TMIN": {
+      "uuid": "625340193ea04b72b468d85b6356a685",
+      "fingerprint": "md5sum-v2:4658979:238d7610e42388e8edefca:238f7a3b7a1266d97cf313",
+      "rows": 4658979,
+      "bytes": 16146093
+    },
+    "2020/PRCP": {
+      "uuid": "6b5731621d3843f1b91c8725346da3c2",
+      "fingerprint": "md5sum-v2:11049680:544876fc212a29cbbb445e:544b5628fa0a795f1bea90",
+      "rows": 11049680,
+      "bytes": 40682163
+    },
+    "2020/TMAX": {
+      "uuid": "6b5731621d3843f1b91c8725346da3c2",
+      "fingerprint": "md5sum-v2:4567051:22d93f7646abe5096fbcea:22d598a3f70248c5558d76",
+      "rows": 4567051,
+      "bytes": 15737117
+    },
+    "2020/TMIN": {
+      "uuid": "6b5731621d3843f1b91c8725346da3c2",
+      "fingerprint": "md5sum-v2:4590595:2305e956bf4158ec870f6b:2305076ce08d0828046ace",
+      "rows": 4590595,
+      "bytes": 15874147
+    },
+    "2021/PRCP": {
+      "uuid": "eb3d31d7cc1e4709a647f39d9f50e66a",
+      "fingerprint": "md5sum-v2:11183679:555333f9548d7890b43091:55589cd8e7e037d6b320da",
+      "rows": 11183679,
+      "bytes": 41500512
+    },
+    "2021/TMAX": {
+      "uuid": "eb3d31d7cc1e4709a647f39d9f50e66a",
+      "fingerprint": "md5sum-v2:4498910:22500dc607108e56a0f053:2253a7feb3076d2006a626",
+      "rows": 4498910,
+      "bytes": 15378439
+    },
+    "2021/TMIN": {
+      "uuid": "eb3d31d7cc1e4709a647f39d9f50e66a",
+      "fingerprint": "md5sum-v2:4515861:22761945591cbd95e674ee:227167888e2d0a8b23c2ea",
+      "rows": 4515861,
+      "bytes": 15554660
+    },
+    "2022/PRCP": {
+      "uuid": "c5181ba2450541aba19b87261a9d3df0",
+      "fingerprint": "md5sum-v2:11135944:54f1b01185cdd663144809:54f6068e5277e81b7d6a2f",
+      "rows": 11135944,
+      "bytes": 41220376
+    },
+    "2022/TMAX": {
+      "uuid": "c5181ba2450541aba19b87261a9d3df0",
+      "fingerprint": "md5sum-v2:4519343:227accb1503e1c92c586b2:227aa55518f400b0500723",
+      "rows": 4519343,
+      "bytes": 15501957
+    },
+    "2022/TMIN": {
+      "uuid": "c5181ba2450541aba19b87261a9d3df0",
+      "fingerprint": "md5sum-v2:4479344:222febcbd0fced6bfd14c7:222ac332f9e00a88a6bccd",
+      "rows": 4479344,
+      "bytes": 15331634
+    },
+    "2023/PRCP": {
+      "uuid": "c6f243c4cf4a4e86a649f6a8a6a35aa1",
+      "fingerprint": "md5sum-v2:11298452:5630aea25f287afda7add8:56312aa34e268cd39706d7",
+      "rows": 11298452,
+      "bytes": 41988698
+    },
+    "2023/TMAX": {
+      "uuid": "c6f243c4cf4a4e86a649f6a8a6a35aa1",
+      "fingerprint": "md5sum-v2:4439924:21e2495f9b7ce33a408616:21df899005e4e67b99f70f",
+      "rows": 4439924,
+      "bytes": 15159466
+    },
+    "2023/TMIN": {
+      "uuid": "c6f243c4cf4a4e86a649f6a8a6a35aa1",
+      "fingerprint": "md5sum-v2:4445044:21e993409708e10780d4e7:21e9eea1d635b6b791e7e9",
+      "rows": 4445044,
+      "bytes": 15221841
+    },
+    "2024/PRCP": {
+      "uuid": "966fb8f951144e58bf0e70bced117669",
+      "fingerprint": "md5sum-v2:11458118:576e44d8bd1c962a796d79:576bfc96459da358318ea5",
+      "rows": 11458118,
+      "bytes": 42789068
+    },
+    "2024/TMAX": {
+      "uuid": "966fb8f951144e58bf0e70bced117669",
+      "fingerprint": "md5sum-v2:4365636:214ef0738a6534a0525773:214b7b332192813b9dc48b",
+      "rows": 4365636,
+      "bytes": 14922178
+    },
+    "2024/TMIN": {
+      "uuid": "966fb8f951144e58bf0e70bced117669",
+      "fingerprint": "md5sum-v2:4356049:213b95717c478b3ed2a5bd:213cabef1efd4bc5da7b31",
+      "rows": 4356049,
+      "bytes": 14937373
+    },
+    "2025/PRCP": {
+      "uuid": "0d9fc00472674b7bacdc0ee67954b55b",
+      "fingerprint": "md5sum-v2:10990912:53d41da1800c4e95a19362:53db149d4359eb277ae46d",
+      "rows": 10990912,
+      "bytes": 40717625
+    },
+    "2025/TMAX": {
+      "uuid": "0d9fc00472674b7bacdc0ee67954b55b",
+      "fingerprint": "md5sum-v2:4306949:20db816e8eaf96d18cce33:20dc9b78d71709ef02021f",
+      "rows": 4306949,
+      "bytes": 14979259
+    },
+    "2025/TMIN": {
+      "uuid": "0d9fc00472674b7bacdc0ee67954b55b",
+      "fingerprint": "md5sum-v2:4309452:20dfceaff90aeb56af4124:20e0ddf5dfe53815e9d719",
+      "rows": 4309452,
+      "bytes": 15027969
+    },
+    "2026/PRCP": {
+      "uuid": "0c38e8cf16784315931c1449f28e1be4",
+      "fingerprint": "md5sum-v2:9247143:468a7c8e5fcab2b72ae62c:4687cfb2604239a96abd71",
+      "rows": 9247143,
+      "bytes": 33927819
+    },
+    "2026/TMAX": {
+      "uuid": "0c38e8cf16784315931c1449f28e1be4",
+      "fingerprint": "md5sum-v2:3462275:1a678b49050199143d7a25:1a6c7f9129e7438732834a",
+      "rows": 3462275,
+      "bytes": 11884118
+    },
+    "2026/TMIN": {
+      "uuid": "0c38e8cf16784315931c1449f28e1be4",
+      "fingerprint": "md5sum-v2:3460501:1a634da2709085aca1875a:1a69d23a7b7b709296f874",
+      "rows": 3460501,
+      "bytes": 11874945
+    }
+  }
+}
