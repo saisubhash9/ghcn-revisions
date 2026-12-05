@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ghcn-revisions</title>
+<style>
+/* Roles, not raw hex: light and dark steps of the same validated palette (slots 1-3). */
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --tmin: #257de0; --tmax: #f47230; --prcp: #00b894;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --tmin: #338ced; --tmax: #e76624; --prcp: #00a888;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --tmin: #338ced; --tmax: #e76624; --prcp: #00a888;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
+main { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
+h1 { font-size: 20px; margin: 0; font-weight: 600; }
+h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--text-secondary); margin: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.tile, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+.tile .label { color: var(--text-secondary); font-size: 12px; }
+.tile .value { font-size: 22px; font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.search { position: relative; }
+.search input { width: 320px; font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--axis);
+  background: var(--surface-1); color: var(--text-primary); }
+.results { position: absolute; z-index: 5; top: 38px; left: 0; width: 420px; margin: 0; padding: 4px; list-style: none;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.results li button { width: 100%; text-align: left; font: inherit; color: var(--text-primary); background: none; border: 0;
+  padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.results li button:hover, .results li button:focus { background: var(--grid); }
+.results .id { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ranges { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
+.ranges button { font: inherit; padding: 6px 12px; border: 0; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.ranges button[aria-pressed="true"] { font-weight: 600; background: var(--grid); }
+.legend { display: flex; gap: 16px; color: var(--text-secondary); font-size: 12px; margin: 6px 0 4px; flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 16px; height: 2px; border-radius: 1px; display: inline-block; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tooltip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.14); font-size: 12px; min-width: 150px; display: none; }
+.tooltip .row { display: flex; align-items: center; gap: 8px; }
+.tooltip .row strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tooltip .date { color: var(--text-secondary); margin-bottom: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+th { color: var(--text-secondary); font-weight: 500; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.scroll { max-height: 280px; overflow: auto; }
+details summary { cursor: pointer; color: var(--text-secondary); }
+.note { color: var(--text-secondary); font-size: 12px; }
+.loading { opacity: .5; transition: opacity .15s; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<main>
+  <header>
+    <h1>ghcn-revisions</h1>
+    <p class="sub">NOAA GHCN-Daily as published by this pipeline. Every number on this page comes from one published
+      version: <strong id="pinned">…</strong>.</p>
+  </header>
+
+  <section class="tiles" aria-label="The published version">
+    <div class="tile"><div class="label">Published version</div><div class="value" id="t-version">…</div></div>
+    <div class="tile"><div class="label">Observations</div><div class="value" id="t-rows">…</div></div>
+    <div class="tile"><div class="label">Stations reporting</div><div class="value" id="t-stations">…</div></div>
+    <div class="tile"><div class="label">Newest observation</div><div class="value" id="t-newest">…</div></div>
+  </section>
+
+  <section class="filters" aria-label="Filters">
+    <div class="search">
+      <input id="q" type="search" placeholder="Find a station: name or ID (e.g. Atlanta)" autocomplete="off" aria-label="Find a station">
+      <ul class="results" id="results" hidden></ul>
+    </div>
+    <div class="ranges" role="group" aria-label="Time range">
+      <button data-years="1">Last year</button><button data-years="3">3 years</button><button data-years="0" aria-pressed="true">All</button>
+    </div>
+  </section>
+
+  <section class="card" id="temp-card">
+    <h2 id="station-title">…</h2>
+    <p class="sub" id="station-sub"></p>
+    <div class="legend">
+      <span><i class="key" style="background:var(--tmax)"></i>Daily maximum</span>
+      <span><i class="key" style="background:var(--tmin)"></i>Daily minimum</span>
+      <span><svg width="10" height="10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.5"/></svg>Flagged by NOAA's quality checks (left out of the lines)</span>
+    </div>
+    <div class="chart" id="temp"></div>
+  </section>
+
+  <section class="card">
+    <h2>Monthly precipitation, mm</h2>
+    <p class="sub">Sum of the days the station reported and NOAA's checks passed.</p>
+    <div class="chart" id="prcp"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Show the daily values as a table</summary>
+      <div class="scroll"><table id="table"><thead><tr><th>Date</th><th class="num">Max °C</th><th class="num">Min °C</th><th class="num">Precipitation mm</th></tr></thead><tbody></tbody></table></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>What NOAA changed for this station</h2>
+    <p class="sub">Every reading a published version inserted, corrected, flagged or withdrew, from the audit.</p>
+    <div class="scroll"><table id="changes"><thead><tr><th>Version</th><th>Date</th><th>Element</th><th>Change</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Published versions</h2>
+    <div class="scroll"><table id="versions"><thead><tr><th>Version</th><th>Created (UTC)</th><th>Partitions changed</th><th class="num">Inserted</th><th class="num">Corrected</th><th class="num">Flags</th><th class="num">Withdrawn</th><th class="num">Held back</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <p class="note">Data: NOAA NCEI GHCN-Daily (Menne et al., 2012), read from s3://noaa-ghcn-pds. Values are as NOAA
+    published them; this page makes no climate claims.</p>
+</main>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt = new Intl.NumberFormat("en-US");
+const state = { at: null, station: null, series: null, years: 0 };
+
+async function api(path, params = {}) {
+  const url = new URL(path, location.href);
+  if (state.at) url.searchParams.set("at", state.at);   // every request after the first reads the same version
+  for (const [k, v] of Object.entries(params)) if (v != null) url.searchParams.set(k, v);
+  const response = await fetch(url);
+  if (response.status === 410) { location.reload(); throw new Error("version retired"); }
+  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+  return response.json();
+}
+
+function text(el, value) { el.textContent = value; return el; }
+function cell(row, value, cls) { const td = row.insertCell(); text(td, value ?? "–"); if (cls) td.className = cls; return td; }
+
+async function start() {
+  const snap = await api("/api/snapshot");
+  state.at = snap.version;                               // pin: the page never mixes two versions
+  text($("pinned"), snap.version);
+  text($("t-version"), snap.version);
+  text($("t-rows"), fmt.format(snap.rows));
+  text($("t-stations"), fmt.format(snap.stations));
+  text($("t-newest"), snap.newest_observation ?? "–");
+  const wanted = new URLSearchParams(location.search).get("station");
+  let station = wanted;
+  if (!station) {
+    const atlanta = await api("/api/stations", { q: "USW00013874" });
+    station = atlanta.stations.length ? "USW00013874" : (await api("/api/stations", { q: "US", limit: 1 })).stations[0]?.station_id;
+  }
+  await Promise.all([loadVersions(), station ? loadStation(station) : null]);
+}
+
+async function loadStation(id) {
+  document.querySelectorAll(".chart").forEach((c) => c.classList.add("loading"));
+  const [series, changes] = await Promise.all([api(`/api/stations/${encodeURIComponent(id)}/series`), api(`/api/stations/${encodeURIComponent(id)}/changes`)]);
+  state.station = id;
+  state.series = series;
+  const s = series.station;
+  text($("station-title"), `Daily temperature, °C: ${s.name ?? s.station_id}${s.state ? ", " + s.state : ""}`);
+  text($("station-sub"), `${s.station_id} · ${s.latitude?.toFixed(4)}, ${s.longitude?.toFixed(4)}` +
+    (s.elevation_m != null ? ` · ${s.elevation_m} m` : "") + ` · ${series.days.length.toLocaleString()} days`);
+  history.replaceState(null, "", `?station=${encodeURIComponent(id)}`);
+  renderChanges(changes.changes);
+  render();
+  document.querySelectorAll(".chart").forEach((c) => c.classList.remove("loading"));
+}
+
+function inRange(days) {
+  if (!state.years || !days.length) return days;
+  const last = new Date(days[days.length - 1].date);
+  const from = new Date(last); from.setFullYear(last.getFullYear() - state.years);
+  return days.filter((d) => new Date(d.date) > from);
+}
+
+function render() {
+  if (!state.series) return;
+  const days = inRange(state.series.days);
+  const from = days.length ? days[0].date : null;
+  const flagged = state.series.flagged.filter((f) => !from || f.date >= from);
+  drawTemperature($("temp"), days, flagged);
+  drawPrecipitation($("prcp"), days);
+  const body = $("table").tBodies[0];
+  body.replaceChildren();
+  for (const d of [...days].reverse()) {
+    const row = body.insertRow();
+    cell(row, d.date); cell(row, d.tmax, "num"); cell(row, d.tmin, "num"); cell(row, d.prcp, "num");
+  }
+}
+
+const W = 1040, H = 300, M = { top: 12, right: 16, bottom: 28, left: 44 };
+const svgNS = "http://www.w3.org/2000/svg";
+function el(name, attrs = {}, parent) {
+  const node = document.createElementNS(svgNS, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+// Round ticks that cover the data at both ends, so the top and bottom gridlines carry a label.
+function niceTicks(lo, hi, count = 5) {
+  const span = hi - lo || 1, mag = 10 ** Math.floor(Math.log10(span / count));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => Math.ceil(hi / s) - Math.floor(lo / s) <= count + 1) ?? 10 * mag;
+  const ticks = [];
+  for (let v = Math.floor(lo / step) * step; v < hi + step - 1e-9; v += step) ticks.push(+v.toFixed(6));
+  return ticks;
+}
+function timeScale(days) {
+  const t0 = Date.parse(days[0].date), t1 = Date.parse(days[days.length - 1].date);
+  return (date) => M.left + ((Date.parse(date) - t0) / ((t1 - t0) || 1)) * (W - M.left - M.right);
+}
+function xAxis(svg, days, x) {
+  const first = new Date(days[0].date), last = new Date(days[days.length - 1].date);
+  const years = last.getFullYear() - first.getFullYear();
+  for (let y = first.getFullYear(); y <= last.getFullYear(); y++) {
+    for (const m of years >= 2 ? [0] : [0, 3, 6, 9]) {
+      const iso = `${y}-${String(m + 1).padStart(2, "0")}-01`;
+      if (iso < days[0].date || iso > days[days.length - 1].date) continue;
+      const label = m === 0 ? String(y) : new Date(iso).toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+      text(el("text", { x: x(iso), y: H - 8, "text-anchor": "middle" }, svg), label);
+    }
+  }
+}
+
+function drawTemperature(box, days, flagged) {
+  box.replaceChildren();
+  if (!days.length) { text(box, "No temperature readings in this range."); return; }
+  const values = days.flatMap((d) => [d.tmax, d.tmin]).concat(flagged.filter((f) => f.element !== "PRCP").map((f) => f.value)).filter((v) => v != null);
+  if (!values.length) { text(box, "This station reports no temperature."); return; }
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const ticks = niceTicks(lo, hi);
+  const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+  const y = (v) => H - M.bottom - ((v - y0) / (y1 - y0 || 1)) * (H - M.top - M.bottom);
+  const x = timeScale(days);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Daily maximum and minimum temperature" }, box);
+  for (const t of ticks) {
+    el("line", { x1: M.left, x2: W - M.right, y1: y(t), y2: y(t), stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }, svg);
+    text(el("text", { x: M.left - 8, y: y(t) + 4, "text-anchor": "end" }, svg), fmt.format(t));
+  }
+  xAxis(svg, days, x);
+  for (const [key, color] of [["tmin", "var(--tmin)"], ["tmax", "var(--tmax)"]]) {
+    let d = "", pen = false;
+    for (const day of days) {
+      if (day[key] == null) { pen = false; continue; }   // a gap, not a line through missing days
+      d += `${pen ? "L" : "M"}${x(day.date).toFixed(1)},${y(day[key]).toFixed(1)}`; pen = true;
+    }
+    el("path", { d, fill: "none", stroke: color, "stroke-width": days.length > 800 ? 1 : 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  }
+  for (const f of flagged.filter((f) => f.element !== "PRCP")) {
+    const cx = x(f.date), cy = y(f.value);
+    el("path", { d: `M${cx - 3},${cy - 3}L${cx + 3},${cy + 3}M${cx + 3},${cy - 3}L${cx - 3},${cy + 3}`, stroke: "var(--text-primary)", "stroke-width": 1.5 }, svg);
+  }
+  crosshair(box, svg, days, x, (day) => {
+    const marks = flagged.filter((f) => f.date === day.date && f.element !== "PRCP");
+    return [["Max", day.tmax, "var(--tmax)", "°C"], ["Min", day.tmin, "var(--tmin)", "°C"],
+      ...marks.map((f) => [`${f.element} flagged ${f.q_flag}`, f.value, "var(--text-secondary)", "°C"])];
+  });
+}
+
+function crosshair(box, svg, days, x, rows) {
+  const line = el("line", { y1: M.top, y2: H - M.bottom, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const tip = document.createElement("div"); tip.className = "tooltip"; box.appendChild(tip);
+  const hit = el("rect", { x: M.left, y: 0, width: W - M.left - M.right, height: H, fill: "transparent", tabindex: 0 }, svg);
+  const xs = days.map((d) => x(d.date));
+  const show = (index) => {
+    const day = days[index], px = xs[index];
+    line.setAttribute("x1", px); line.setAttribute("x2", px); line.setAttribute("visibility", "visible");
+    tip.replaceChildren(text(Object.assign(document.createElement("div"), { className: "date" }), day.date));
+    for (const [label, value, color, unit] of rows(day)) {
+      const r = document.createElement("div"); r.className = "row";
+      const key = document.createElement("i"); key.className = "key"; key.style.background = color;
+      const name = document.createElement("span"); text(name, label);
+      const v = document.createElement("strong"); text(v, value == null ? "–" : `${value} ${unit}`);
+      r.append(key, name, v); tip.appendChild(r);
+    }
+    const scale = box.clientWidth / W;
+    tip.style.display = "block";
+    tip.style.left = `${Math.min(px * scale + 12, box.clientWidth - tip.offsetWidth)}px`;
+    tip.style.top = "8px";
+  };
+  const nearest = (clientX) => {
+    const px = (clientX - svg.getBoundingClientRect().left) * (W / box.clientWidth);
+    let lo = 0, hi = xs.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; (xs[mid] < px ? (lo = mid) : (hi = mid)); }
+    return Math.abs(xs[lo] - px) <= Math.abs(xs[hi] - px) ? lo : hi;
+  };
+  let focus = days.length - 1;
+  hit.addEventListener("pointermove", (e) => { focus = nearest(e.clientX); show(focus); });
+  hit.addEventListener("focus", () => show(focus));
+  hit.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") focus = Math.max(0, focus - 1);
+    else if (e.key === "ArrowRight") focus = Math.min(days.length - 1, focus + 1);
+    else return;
+    e.preventDefault(); show(focus);
+  });
+  const hide = () => { line.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+  hit.addEventListener("pointerleave", hide); hit.addEventListener("blur", hide);
+}
+
+function drawPrecipitation(box, days) {
+  box.replaceChildren();
+  const months = new Map();
+  for (const d of days) if (d.prcp != null) {
+    const m = d.date.slice(0, 7); const e = months.get(m) ?? { month: m, mm: 0, days: 0 };
+    e.mm += d.prcp; e.days += 1; months.set(m, e);
+  }
+  const data = [...months.values()];
+  if (!data.length) { text(box, "This station reports no precipitation in this range."); return; }
+  const h = 200, max = Math.max(...data.map((d) => d.mm)), ticks = niceTicks(0, max, 4), top = ticks[ticks.length - 1];
+  const y = (v) => h - M.bottom - (v / (top || 1)) * (h - M.top - M.bottom);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${h}`, role: "img", "aria-label": "Monthly precipitation" }, box);
+  for (const t of ticks) {
+    el("line", { x1: M.left, x2: W - M.right, y1: y(t), y2: y(t), stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }, svg);
+    text(el("text", { x: M.left - 8, y: y(t) + 4, "text-anchor": "end" }, svg), fmt.format(t));
+  }
+  const band = (W - M.left - M.right) / data.length, width = Math.max(1, Math.min(24, band - 2));
+  const tip = document.createElement("div"); tip.className = "tooltip"; box.appendChild(tip);
+  data.forEach((d, i) => {
+    const cx = M.left + band * i + band / 2, top = y(d.mm), base = y(0), r = Math.min(4, width / 2, base - top);
+    // 4px rounded data end, square at the baseline
+    const path = `M${cx - width / 2},${base}V${top + r}Q${cx - width / 2},${top} ${cx - width / 2 + r},${top}H${cx + width / 2 - r}Q${cx + width / 2},${top} ${cx + width / 2},${top + r}V${base}Z`;
+    el("path", { d: path, fill: "var(--prcp)" }, svg);
+    const hit = el("rect", { x: cx - band / 2, y: M.top, width: band, height: h - M.top - M.bottom, fill: "transparent", tabindex: -1 }, svg);
+    const show = () => {
+      tip.replaceChildren(text(Object.assign(document.createElement("div"), { className: "date" }), d.month));
+      const r2 = document.createElement("div"); r2.className = "row";
+      const key = document.createElement("i"); key.className = "key"; key.style.background = "var(--prcp)";
+      const name = document.createElement("span"); text(name, `${d.days} days`);
+      const v = document.createElement("strong"); text(v, `${d.mm.toFixed(1)} mm`);
+      r2.append(key, name, v); tip.appendChild(r2);
+      const scale = box.clientWidth / W;
+      tip.style.display = "block";
+      tip.style.left = `${Math.min(cx * scale + 12, box.clientWidth - tip.offsetWidth)}px`; tip.style.top = "8px";
+    };
+    hit.addEventListener("pointermove", show);
+    hit.addEventListener("pointerleave", () => (tip.style.display = "none"));
+  });
+  const first = data[0].month, last = data[data.length - 1].month;
+  const years = [...new Set(data.map((d) => d.month.slice(0, 4)))];
+  years.forEach((yr) => {
+    const i = data.findIndex((d) => d.month.startsWith(yr));
+    if (years.length > 1 || i === 0) text(el("text", { x: M.left + band * i + band / 2, y: h - 8, "text-anchor": "start" }, svg), first === last ? first : yr);
+  });
+}
+
+function renderChanges(changes) {
+  const body = $("changes").tBodies[0];
+  body.replaceChildren();
+  if (!changes.length) {
+    const row = body.insertRow(); const td = cell(row, "No published version has changed this station's readings."); td.colSpan = 4;
+    return;
+  }
+  const unit = (element) => (element === "PRCP" ? "mm" : "°C");
+  const v = (value) => (value == null ? null : (value / 10).toFixed(1));   // NOAA stores tenths
+  for (const c of changes) {
+    const row = body.insertRow();
+    cell(row, c.version); cell(row, c.obs_date); cell(row, c.element);
+    let what;
+    if (c.kind === "insert") what = `added: ${v(c.new_value)} ${unit(c.element)}`;
+    else if (c.kind === "retract") what = `withdrawn (was ${v(c.old_value)} ${unit(c.element)})`;
+    else if (c.old_value !== c.new_value) what = `corrected: ${v(c.old_value)} → ${v(c.new_value)} ${unit(c.element)}`;
+    else if ((c.old_q_flag ?? "") !== (c.new_q_flag ?? "")) what = `quality flag: ${c.old_q_flag ?? "passed"} → ${c.new_q_flag ?? "passed"}`;
+    else what = "flags or observation time changed";
+    cell(row, what);
+  }
+}
+
+async function loadVersions() {
+  const { versions } = await api("/api/versions");
+  const body = $("versions").tBodies[0];
+  body.replaceChildren();
+  for (const version of versions) {
+    if (version.changes == null) {   // published before versions recorded what they changed
+      const row = body.insertRow(); cell(row, version.version); cell(row, version.created_at.replace("T", " ").slice(0, 16));
+      const td = cell(row, "not recorded (published before the change summary existed)"); td.colSpan = 6;
+      continue;
+    }
+    const parts = Object.entries(version.changes);
+    const sum = (k) => parts.filter(([, c]) => c.kind !== "held").reduce((n, [, c]) => n + (c[k] ?? 0), 0);
+    const row = body.insertRow();
+    cell(row, version.version); cell(row, version.created_at.replace("T", " ").slice(0, 16));
+    const changed = parts.filter(([, c]) => c.kind === "changed").map(([p]) => p);
+    const baselines = parts.filter(([, c]) => c.kind === "baseline").length;
+    cell(row, baselines ? `${baselines} first loaded` : changed.join(", ") || "station list only");
+    for (const k of ["inserts", "value_updates", "flag_updates", "retractions"]) cell(row, fmt.format(sum(k)), "num");
+    cell(row, String(parts.filter(([, c]) => c.kind === "held").length), "num");
+  }
+}
+
+let searchTimer;
+$("q").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { $("results").hidden = true; return; }
+  searchTimer = setTimeout(async () => {
+    const { stations } = await api("/api/stations", { q, limit: 12 });
+    const list = $("results");
+    list.replaceChildren();
+    for (const s of stations) {
+      const li = document.createElement("li"); const b = document.createElement("button");
+      const name = document.createElement("span"); text(name, `${s.name ?? "(no name)"}${s.state ? ", " + s.state : ""} `);
+      const id = document.createElement("span"); id.className = "id"; text(id, s.station_id);
+      b.append(name, id);
+      b.addEventListener("click", () => { list.hidden = true; $("q").value = ""; loadStation(s.station_id); });
+      li.appendChild(b); list.appendChild(li);
+    }
+    list.hidden = !stations.length;
+  }, 200);
+});
+document.querySelectorAll(".ranges button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".ranges button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+  state.years = Number(b.dataset.years); render();
+}));
+start().catch((e) => { text($("station-title"), `Could not load: ${e.message}`); });
+</script>
+</body>
+</html>
