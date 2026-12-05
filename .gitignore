@@ -10,7 +10,8 @@ data/
 *.duckdb
 *.duckdb.wal
 
-# dbt
+# dbt (the project lives in src/ghcn_revisions/dbt_project; it writes nothing there except this id file)
+src/ghcn_revisions/dbt_project/.user.yml
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/

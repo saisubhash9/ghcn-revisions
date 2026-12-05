@@ -2,7 +2,6 @@
 
 import datetime as dt
 
-import pyarrow.parquet as pq
 import pytest
 from conftest import partition_state, rows, table
 
@@ -39,8 +38,9 @@ def test_baseline_then_same_generation_then_renamed_then_changed(noaa, bucket, s
     assert check(bucket, store).outcome == "changed"
 
     snapshots, leftovers = partition_state(store)
-    assert set(snapshots) == {f"2025/TMIN/{first}", f"2025/TMIN/{changed}"}  # the renamed copy was discarded
-    assert renamed not in " ".join(snapshots)
+    kept = {s.split("/")[-1].split("-")[0] for s in snapshots}  # folders are <uuid>-<content digest>
+    assert kept == {first, changed}  # the renamed copy was discarded
+    assert renamed not in kept
     assert leftovers == []
 
 
@@ -81,28 +81,35 @@ def test_leftovers_of_a_killed_run_are_removed(store):
 
 
 def test_a_run_killed_after_its_rename_but_before_recording_keeps_the_identical_copy(noaa, bucket, store):
-    generation = noaa.publish(P, rows(2025))
-    # The previous run verified this generation and renamed it into place, then died before recording.
-    survivor = _plant_copy(noaa, store, generation)
+    noaa.publish(P, rows(2025))
+    # The previous run verified the generation and renamed it into place, then died before recording.
+    check_partition(bucket, store, P, retries=1, retry_wait=0, settle=NOW, sleep=lambda s: None)
+    (survivor,) = store.snapshots.glob("2025/TMIN/*")
+    (survivor / "from-the-killed-run").touch()
 
     result = check(bucket, store)
 
     assert result.outcome == "baseline"
     assert "identical copy" in result.detail
-    assert (survivor / "planted").exists()  # the earlier copy was kept
+    assert (survivor / "from-the-killed-run").exists()  # the earlier copy was kept, untouched
     assert partition_state(store)[1] == []
 
 
-def test_a_different_copy_under_the_same_uuid_is_moved_aside_not_trusted(noaa, bucket, store):
-    generation = noaa.publish(P, rows(2025))
-    survivor = _plant_copy(noaa, store, generation, records=rows(2025, value=999))  # same UUID, other rows
+def test_new_content_under_the_same_uuid_gets_its_own_folder(noaa, bucket, store):
+    generation = noaa.publish(P, rows(2025), files=2)
+    check(bucket, store)
+    (first,) = store.snapshots.glob("2025/TMIN/*")
+    # NOAA rewrites the same keys with other values and keeps the UUID.
+    other = rows(2025, value=120)
+    noaa.put(P, generation, 0, table(other[:300]))
+    noaa.put(P, generation, 1, table(other[300:]))
 
     result = check(bucket, store)
 
-    assert result.outcome == "baseline"
-    assert "moved to" in result.detail
-    assert not (survivor / "planted").exists()  # the stale copy is no longer the snapshot
-    assert len(list(survivor.parent.glob(f"{generation}.superseded-*"))) == 1  # but it was kept as evidence
+    assert result.outcome == "changed"
+    folders = sorted(store.snapshots.glob("2025/TMIN/*"))
+    assert len(folders) == 2 and all(f.name.startswith(generation) for f in folders)
+    assert first in folders  # the earlier folder was not renamed or touched
 
 
 def test_a_file_added_under_the_same_uuid_is_read(noaa, bucket, store):
@@ -140,13 +147,3 @@ def test_an_older_fingerprint_algorithm_starts_a_new_baseline(noaa, bucket, stor
 
     assert result.outcome == "baseline"  # not 'changed': v1 and v2 fingerprints can't be compared
     assert result.fields["uuid"] == generation
-
-
-def _plant_copy(noaa, store, generation, records=None):
-    """A verified copy of `generation` (or of other rows, under its UUID) already in the snapshot folder."""
-    destination = store.snapshot_dir(P, generation)
-    destination.mkdir(parents=True)
-    t = table(records or rows(2025))
-    pq.write_table(t, destination / f"{generation}_0.snappy.parquet")
-    (destination / "planted").touch()
-    return destination

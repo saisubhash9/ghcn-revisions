@@ -1,0 +1,33 @@
+version: 2
+
+models:
+  - name: stg_observations
+    description: Raw observations of the published version, tenths, all flags.
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          # Some stations appear in observations before NOAA's station list; count them, don't block.
+          - relationships:
+              arguments:
+                to: ref('stg_stations')
+                field: station_id
+              config:
+                severity: warn
+      - name: obs_date
+        data_tests: [not_null]
+      - name: raw_value
+        data_tests: [not_null]
+      - name: element
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [TMAX, TMIN, PRCP]
+  - name: stg_stations
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+  - name: stations_observed
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]

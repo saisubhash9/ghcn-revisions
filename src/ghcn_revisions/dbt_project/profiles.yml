@@ -1,0 +1,11 @@
+ghcn:
+  target: marts
+  outputs:
+    marts:
+      type: duckdb
+      path: "{{ env_var('GHCN_MARTS_PATH') }}"
+      threads: 4
+      settings:
+        # DuckDB takes up to 80% of RAM by default (15 GB here on the first full build). Capped, it spills to
+        # disk instead, so the build behaves the same on an 8 GB machine or a CI runner.
+        memory_limit: "{{ env_var('GHCN_DBT_MEMORY', '6GB') }}"

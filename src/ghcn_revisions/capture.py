@@ -114,36 +114,17 @@ def _attempt(bucket: Bucket, store: Store, partition: Partition, previous, settl
             shutil.rmtree(tmp)
             outcome = "same_generation" if previous.uuid == generation.uuid else "renamed"
             return Check(partition, outcome, fields=meta)
-        note = _publish(tmp, store.snapshot_dir(partition, generation.uuid), fp)
-        if note:
-            meta["detail"] = note
+        destination = store.snapshot_dir(partition, generation.uuid, fp)
+        if destination.exists():
+            # Same UUID and same rows: a run killed after its rename but before recording the check.
+            shutil.rmtree(tmp)
+            meta["detail"] = "kept the identical copy left by an interrupted run"
+        else:
+            promote(tmp, destination)
         return Check(partition, "changed" if comparable else "baseline", fields=meta)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-
-
-def _publish(tmp: Path, destination: Path, fp: str) -> str | None:
-    """Puts the verified copy in place. A copy can already be there: a run killed after its rename but
-    before recording the check, or a UUID NOAA reused. Keep it only if its rows match; otherwise move it
-    aside (never delete evidence) and put the verified copy in its place."""
-    if destination.exists():
-        try:
-            with duckdb.connect() as con:
-                existing = fingerprint(con, files_in(destination)) if files_in(destination) else None
-        except duckdb.Error:
-            existing = None
-        if existing == fp:
-            shutil.rmtree(tmp)
-            return "kept the identical copy left by an interrupted run"
-        aside = destination.with_name(
-            f"{destination.name}.superseded-{dt.datetime.now(dt.UTC):%Y%m%dT%H%M%S}"
-        )
-        destination.rename(aside)
-        promote(tmp, destination)
-        return f"a different copy under this UUID was moved to {aside.name}"
-    promote(tmp, destination)
-    return None
 
 
 def capture(bucket: Bucket, store: Store, run_id: str, partitions: list[Partition], **options) -> list[Check]:

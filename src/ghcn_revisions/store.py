@@ -2,7 +2,8 @@
 
 data/                      default ~/ghcn-data, or $GHCN_DATA_DIR, or --data-dir
   state.duckdb             every partition check ever made (the evidence for the revision report)
-  snapshots/<y>/<e>/<uuid>/  verified copies: the first one of each partition, and every one that changed
+  snapshots/<y>/<e>/<uuid>-<digest>/  verified copies, named by content: the first one of each partition and
+                           every one that changed. Never modified, renamed or deleted once written.
   staging/                 temporary downloads; anything here is unverified and safe to delete
   .writer.lock             held for the whole run, so a scheduled and a manual run can't interleave
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import datetime as dt
 import fcntl
+import hashlib
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -143,8 +145,12 @@ class Store:
     def close(self) -> None:
         self.db.close()
 
-    def snapshot_dir(self, partition: Partition, uuid: str) -> Path:
-        return self.snapshots / str(partition.year) / partition.element / uuid
+    def snapshot_dir(self, partition: Partition, uuid: str, fingerprint: str) -> Path:
+        """Content-addressed: <uuid>-<fingerprint digest>. If NOAA ever rewrote a generation without a new
+        UUID, the new content gets its own folder, so a folder a published manifest points at is never
+        renamed, changed or deleted."""
+        digest = hashlib.md5(fingerprint.encode()).hexdigest()[:12]
+        return self.snapshots / str(partition.year) / partition.element / f"{uuid}-{digest}"
 
     def last_good(self, partition: Partition) -> LastGood | None:
         row = self.db.execute(
