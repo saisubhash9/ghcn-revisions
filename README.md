@@ -9,15 +9,17 @@ public S3 bucket. It never reads a partition while NOAA is halfway through rewri
 correction from a mere renaming. Inserts, updates and withdrawals are applied with an audit row each, and new
 versions are published atomically, so the API and the chart always read one consistent snapshot.
 
-**Status: phase 0 of 4 (setup).** The results section will hold measured numbers once the runs that produce them
-exist. Nothing is claimed before that. Design: [docs/DESIGN.md](docs/DESIGN.md).
+**Status: phase 2 of 4 done.** The pipeline captures every partition safely, publishes versioned snapshots with an
+audit of every inserted, corrected and withdrawn reading, and checks them with dbt before they go live. A nightly
+run on the author's Mac is measuring how often NOAA really changes history; the results will appear here once
+those runs exist. Design: [docs/DESIGN.md](docs/DESIGN.md).
 
 | Phase | What | State |
 |---|---|---|
 | 0 | Repo, pinned Python 3.13 environment, CI, tool spike (dbt-duckdb on DuckDB 2.0) | done |
-| 1 | Ingest one partition safely: pin one generation, reject torn reads; start the daily capture | next |
-| 2 | Logical-hash change detection, keyed diff with an audit log, atomic versioned publish, dbt tests | planned |
-| 3 | Full backfill (2016 on × 3 elements), resumable; Airflow 3 DAG over the partitions | planned |
+| 1 | Capture every partition safely: pin one generation, reject torn reads, contract, fingerprint; daily schedule | done |
+| 2 | Keyed diff with an audit log (inserts, updates, withdrawals), atomic versioned publish, dbt tests | done |
+| 3 | Backfill benchmark, resumable runs, Airflow 3 DAG over the partitions | next |
 | 4 | FastAPI + chart, revision report from real captures, results-first README | planned |
 
 **Stack:** Python 3.13, DuckDB, Parquet, boto3 (anonymous S3), dbt, Airflow 3, FastAPI, pytest, GitHub Actions.
@@ -27,10 +29,43 @@ exist. Nothing is claimed before that. Design: [docs/DESIGN.md](docs/DESIGN.md).
 Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 for this project if needed).
 
 ```sh
-make sync     # install the pinned environment
-make check    # lint, format check and tests, exactly what CI runs
-uv run ghcn partitions --years 2024-2026
+make sync                 # install the pinned environment
+make check                # lint, format check and tests, exactly what CI runs
+uv run ghcn capture       # check all 33 partitions; the first run downloads about 800 MB to ~/ghcn-data
+uv run ghcn publish       # diff, audit, build and check with dbt, then publish a new version if anything changed
+uv run ghcn changes       # the revision report: what each published version inserted, corrected or withdrew
+uv run ghcn status        # what the captures have recorded, and the live version
+scripts/install-capture.sh  # macOS: run `ghcn nightly` (capture, then publish) at 22:15 (launchd)
 ```
+
+`GHCN_LIVE=1 uv run pytest tests/test_live.py` checks the data contract against NOAA's live bucket.
+
+## What phase 1 guarantees, and the test that proves it
+
+| Guarantee | Test |
+|---|---|
+| A listing that mixes two NOAA generations, misses a part, or is still being uploaded is rejected before any read | `test_torn_reads.py` |
+| A file deleted, replaced (even at the same size) or truncated during the read is rejected | `test_torn_reads.py` |
+| A file added while we download is rejected (the inventory is checked again after) | `test_torn_reads.py` |
+| A failed attempt leaves nothing on disk; a retry after NOAA finishes succeeds | `test_torn_reads.py` |
+| Schema drift, duplicate keys, foreign dates, unknown flags and corrupt files reject the partition | `test_contract.py` |
+| The fingerprint ignores file names, order and splits, and catches any value or flag change | `test_fingerprint.py` |
+| New, unchanged, renamed and changed generations are told apart; only new and changed copies are kept | `test_capture.py` |
+| A file changed under the same UUID is noticed; a run killed mid-publish recovers without trusting a stale copy | `test_capture.py` |
+
+## What phase 2 guarantees, and the test that proves it
+
+| Guarantee | Test |
+|---|---|
+| Every insert, value correction, flag-only correction and withdrawal is audited once, with old and new values | `test_diff.py`, `test_publish.py` |
+| Publishing again, or after a mere renaming, creates no version | `test_publish.py` |
+| A partition that would withdraw more than 1% of its rows is held back, not published | `test_publish.py` |
+| A crash before the swap leaves readers on the old version and the audit clean; a crash after it is recorded | `test_publish.py` |
+| A failing dbt data test (for example 999.9 °C with a blank QC flag) blocks the version | `test_publish.py` |
+| The fixed-width station list parses to the right places (Atlanta, Sydney, Vostok) and rejects broken lines | `test_stations.py` |
+
+First real publish (2026-12-05, Apple M2 Max): 216,945,703 observations in 33 partitions plus 133,041 stations,
+all 19 dbt checks passing, 22 s with DuckDB capped at 6 GB.
 
 ## Data
 
