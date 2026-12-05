@@ -12,4 +12,21 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check
       - run: uv run ruff format --check
+      # Includes the crash matrix: real ghcn processes killed at every crash point, then rerun.
       - run: uv run pytest
+      # A stranger's checkout must reproduce the committed demo results exactly.
+      - run: make demo
+
+  airflow:
+    # The DAG end to end against a fake NOAA, in Airflow's own pinned environment (airflow/requirements.txt).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            airflow/requirements.txt
+      - run: uv sync --locked
+      - run: make airflow-test

@@ -23,3 +23,5 @@ dbt/dbt_packages/
 
 # Benchmark scratch (results/*.json IS committed)
 results/tmp/
+.airflow-venv/
+.demo-data/

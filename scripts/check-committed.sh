@@ -13,4 +13,5 @@ uv sync --locked --quiet
 uv run ruff check
 uv run ruff format --check
 uv run pytest
+uv run python demo/run.py  # must reproduce the committed results/demo.json
 echo "HEAD $(git rev-parse --short HEAD) passes CI's checks on a clean checkout"
