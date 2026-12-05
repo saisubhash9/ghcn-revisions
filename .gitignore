@@ -1,0 +1,24 @@
+# Python and tools
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Pipeline data: downloaded snapshots, published versions, state. Never committed.
+data/
+*.duckdb
+*.duckdb.wal
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# Benchmark scratch (results/*.json IS committed)
+results/tmp/
