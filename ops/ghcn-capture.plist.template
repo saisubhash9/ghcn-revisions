@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nightly capture and publish. Installed by scripts/install-capture.sh, which fills in the {{…}} values. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>io.github.saisubhash9.ghcn-capture</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{GHCN}}</string>
+        <string>nightly</string>
+        <string>--data-dir</string>
+        <string>{{DATA}}</string>
+    </array>
+    <!-- 22:15 local: after NOAA's daily rewrite (about 00:20-01:40 UTC). If the Mac is asleep then,
+         launchd runs the job when it wakes. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>22</integer>
+        <key>Minute</key>
+        <integer>15</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>{{DATA}}/logs/capture.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{DATA}}/logs/capture.log</string>
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
