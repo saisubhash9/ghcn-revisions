@@ -1,6 +1,6 @@
 # ghcn-revisions: design
 
-Revision 1, 2026-12-05. Scoped from two independent proposals (GPT 6.2 Sol via Codex, Grok 4.7 via Cursor) and
+Revision 2, 2026-12-05 (phases 1–4 built; sections 6–9 describe what was built). Scoped from two independent proposals (GPT 6.2 Sol via Codex, Grok 4.7 via Cursor) and
 checked against the live bucket and a real Parquet file.
 
 ## 1. The source, as it actually behaves (verified 2026-12-05)
@@ -28,6 +28,9 @@ checked against the live bucket and a real Parquet file.
 | G5 | **Data contract.** Units, flags and key uniqueness are enforced by tests; a duplicate key in one snapshot fails that partition. |
 
 ## 3. Architecture
+
+The plan, as first drawn. What was built differs in detail (sections 6–9): published versions are manifests over
+content-addressed snapshots rather than copied directories, and `CURRENT` is the pointer that is swapped.
 
 ```
 NOAA S3 (anonymous) ── list → pin one UUID → download those keys (If-Match ETag) → re-list → same inventory?
@@ -219,3 +222,139 @@ Rejected after checking:
 
 **Nightly from an empty data directory:** capture (33 baselines) plus publish (`v000001`, 19/19 checks), 79 s, 8.4
 GB peak, 753 MB on disk. A night when NOAA changed nothing takes 2.7 s and creates no version.
+
+## 8. Phase 3 as built (2026-12-05)
+
+**Real crashes, not exceptions.** Phase 2's crash tests raise an exception at a fault point, which still runs
+`finally` blocks and context managers. Phase 3 kills a real process instead.
+- `faults.py`: with `GHCN_KILL_AT=<point>`, the process sends itself SIGKILL at that point. There are 8 points:
+  three in capture (files in staging; snapshot renamed but its check not recorded; after the first partition)
+  and five in publish (after the audit transaction, after the manifest, while dbt runs, after dbt, after the
+  swap).
+- `fake_noaa.serve()` runs moto as a local S3 server, and `GHCN_S3_ENDPOINT_URL` points the unchanged S3 client
+  at it, so a separate `ghcn` process reads the fake NOAA through the production code path.
+- `tests/test_kill.py` copies the state after night 1, lets NOAA correct both partitions, kills `ghcn nightly`
+  at each point (it must exit -9, so the point was reached), then reruns it. The result must equal an
+  uninterrupted run: the same live partitions and files, the same audit rows, no pending version, nothing in
+  staging, no `.tmp` files. Each point also pins which version ends up live and which were rolled back: a
+  version that was pending is rolled back and republished as v3; one that was already live is kept.
+
+**What the matrix found:**
+- **Run IDs collided.** They were timestamps to the second, so a rerun starting in the same second as the killed
+  run hit a duplicate primary key. Airflow's one-partition captures would have hit it routinely. Run IDs now
+  carry microseconds.
+- **An orphaned dbt.** SIGKILL kills the publisher but not its dbt child, which keeps writing that version's marts
+  and dbt's results file. A rerun could have rolled the version back underneath it, or run a second dbt into the
+  same results file. The writer lock's file descriptor is now passed to dbt (`pass_fds`). An `flock` belongs to
+  the open file, so the lock is held until dbt exits too, and the next run exits 3 until then. The matrix alone
+  did not catch the missing fix (dbt happened to finish first), so the test now checks directly that the lock is
+  still held right after the kill; it fails without the fix.
+
+**The backfill benchmark** (`bench/backfill.py`, `make bench`) runs on real NOAA data and writes
+`results/backfill-<date>-<machine>.json` with the machine, software versions and the exact inputs (each
+partition's generation UUID and fingerprint). It measures a clean backfill, a second backfill killed after 16
+partitions and resumed, and an idle night. It refuses to write a result if any step failed, if the rerun did
+not resume exactly where the kill happened, or if the two runs published different fingerprints for the same
+NOAA generation. Peak memory is the largest single process (`RUSAGE_CHILDREN`), the dbt child included.
+
+Measured 2026-12-05 on an Apple M2 Max (32 GB): 216,945,703 rows in 33 partitions (777 MB) from an empty
+directory to a published version in 77 s (capture 50 s at 1.24 GB peak, publish with all dbt checks 27 s at
+7.27 GB). Killed after 16 partitions, the rerun skipped those 16, downloaded the other 17, and all 33
+fingerprints equal the uninterrupted run's. A night when NOAA changed nothing: 2.5 s.
+
+**Airflow 3** (`airflow/dags/ghcn_nightly.py`). The DAG is thin: every task runs the `ghcn` CLI, which owns the
+work and the state, so launchd and Airflow are interchangeable.
+- `plan` asks the CLI for tonight's partitions. `capture` is mapped over them, one at a time
+  (`max_active_tis_per_dagrun=1`, one writer per data directory), with `--retries 1` so Airflow owns retries: a
+  torn partition fails its try and is retried 20 minutes later. Exit 3 (lock taken) is retried the same way.
+- `publish` runs once every capture is done, failed or not (`all_done`): one poison partition must not hold
+  back the rest, and its failure still marks the DAG run failed.
+- Airflow has its own environment, `airflow/requirements.txt`, compiled against Airflow 3.4.0's constraints for
+  Python 3.13, because Airflow and dbt pin shared libraries differently.
+- `tests/test_airflow.py` runs `airflow dags test` against the fake NOAA with one partition that breaks the
+  contract. The PRCP capture fails, TMAX and TMIN succeed, publish succeeds with exactly the two good
+  partitions. A separate CI job runs it (`make airflow-test`).
+
+**Review (2026-12-05).** Composer 2.5 and Grok 4.7 reviewed phase 3. Fixed:
+- **(both)** The benchmark's `partitions_downloaded_again` was misnamed: it counted the partitions the killed run
+  never reached, and nothing was downloaded twice. Now `rerun_skipped` and `rerun_downloaded`, with the checks
+  above, and fingerprints read from the live manifest.
+- **(Grok)** At `after_swap`, a recovery that wrongly rolled back the live version and republished an identical
+  one would have passed, because version numbers were not compared. Each point now pins them.
+- **(Composer)** Leftover `.tmp` files are now checked.
+
+Both reviewers confirmed the lock inheritance on Linux and macOS; Grok checked that dbt's own worker processes
+are spawned and do not inherit the descriptor.
+
+## 9. Phase 4 as built (2026-12-05)
+
+**The read API** (`api.py`, `ghcn serve`). Every request reads one published version, whole (G4).
+- A request resolves `CURRENT` once, when it arrives, and uses only that version's manifest, `marts.duckdb` and
+  audit file, none of which is ever modified. Each response names its version, in the body and in the
+  `X-GHCN-Version` header.
+- A client making several requests pins one with `?at=vN` (the chart page does, after its first request). An
+  older version is served while its marts are kept (the live one and two before it), and gets 410 after that,
+  even if this process still has the pruned file open, so every client sees the same rule.
+- Each version's database is opened read-only once and shared; every request takes its own cursor. Versions are
+  reference-counted: one that falls out of the last three is closed when its last request finishes, never under
+  a running query.
+- The API never opens the writer's `state.duckdb` (one writing process per DuckDB file; a reader must never block
+  a capture). What it needs is published next to each version: the manifest now records per-partition change
+  counts, and `publish` exports the version's audit rows to `published/audit/vN.parquet` before writing the
+  manifest. A rollback deletes it with the manifest and the marts.
+- Routes: `/api/snapshot`, `/api/stations?q=`, `/api/stations/{id}/series` (QC-passed values and NOAA-flagged
+  readings, from the raw layer), `/api/stations/{id}/changes`, `/api/versions`, `/api/versions/{v}/changes`.
+
+**Proven by `tests/test_api.py`:**
+- four clients query a real uvicorn server while the next version is published: every response is all v1 or all
+  v2, never v1's label on v2's values;
+- deterministically, a request pinned before the swap reads its version to the end, and the next gets the new one;
+- a publish crashed before the swap leaves the API on the old version;
+- after old marts are pruned, the API keeps serving, and a client pinned to a pruned version gets 410.
+
+Breaking the pinning on purpose (labeling the response with whatever `CURRENT` says after the query) fails the
+`?at=` test every time and the concurrent test about half the time, which is why the deterministic test exists.
+
+**The chart page** (`web/index.html`). Plain HTML, SVG and JavaScript with no external scripts, so it also runs
+offline. Daily maximum and minimum temperature with NOAA-flagged readings marked, monthly precipitation (a
+separate chart: one axis each), a table view, what NOAA changed for the station, and the published versions.
+Colors are a palette validated for color-vision deficiency in light and dark mode. Station names from NOAA's
+file are inserted as text, never as HTML.
+
+**The revision report** (`report.py`, `ghcn report --out results/revisions.json`). Per night, per partition, the
+last outcome: not republished, renamed (new generation, identical rows) or changed. Totals of every published
+version's audit: inserts, value corrections, flag-only changes, withdrawals, how many were in years before the
+one the version was published in (NOAA editing history), and partitions held back.
+
+**The offline demo** (`demo/run.py`, `make demo`). A real slice of NOAA's data, every TMAX, TMIN and PRCP reading
+of 8 stations from 2016 to 2026 (90,993 rows, 0.27 MB, cut by `demo/make_sample.py`), is served by the fake NOAA,
+and the real `ghcn nightly` runs four nights: a baseline; a rewrite of every file with identical rows (33
+renamed, no version); four **scripted** revisions (v2 with exactly four audit rows); half of 2026/PRCP (held
+back). The API is then queried. The deterministic output must equal the committed `results/demo.json`; CI runs it.
+
+**API latency on the real data** (`bench/api_latency.py`): the full daily series of 100 stations with long
+records, read from views over all 217M rows. NOAA's files are sorted by date, so each request scans the station
+ID column of every file: p95 about 195 ms for one client, about 1.3 s with four at once (DuckDB at 8 threads per
+API process; 4 threads gave 296 ms and 1.1 s). A per-partition copy sorted by station, content-addressed and
+shared between versions, would let Parquet statistics skip all other stations; it was left out for now (about
+780 MB of disk and a few seconds per changed partition).
+
+**Review (2026-12-05).** Composer 2.5 and Grok 4.7 reviewed phase 4. Fixed, each with a test that fails without
+the fix:
+- **(Grok, high)** Pinning an old version with `?at=` while three newer ones were open opened it and then evicted
+  and closed it at once, so the request failed. The request is now counted before eviction, and a version is
+  only closed when its last request is done.
+- **(Composer)** A rollback updated the database first and deleted the version's files after. Killed in between,
+  it left a "ghost" manifest of a version that never went live, which the API would list. Files are now deleted
+  first and the status set last, in one transaction, so a killed rollback is finished by the next recovery. A
+  new crash point inside the rollback and a test that kills the recovery itself prove it.
+- **(Grok)** The report kept only the last check per partition per night, so a change followed by a quiet
+  recheck vanished. It now counts a night as changed if any check saw a change. It also counts a version that
+  is live but not yet recorded as published (a crash right after the swap).
+- **(Composer)** Lowercase station IDs, a missing live marts file (now 503), an unordered `LIMIT`, and the
+  benchmark's start time. **(Grok)** `make readme` chose the newest result by file name instead of by date, and
+  one sentence attributed every past-year change to withdrawals.
+
+Checked and fine, by both: no response can mix versions; the audit export matches the published audit across
+rollback, recovery and holds; SQL is parameterized; the page inserts NOAA's text as text; the demo output holds no
+timestamps, UUIDs or time zones, and still reproduces after 2026.

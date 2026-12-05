@@ -2,82 +2,131 @@
 
 [![ci](https://github.com/saisubhash9/ghcn-revisions/actions/workflows/ci.yml/badge.svg)](https://github.com/saisubhash9/ghcn-revisions/actions/workflows/ci.yml)
 
-NOAA republishes all of GHCN-Daily, its global archive of daily weather observations, every day. Every historical
-year gets new file names, some old values are quietly corrected or withdrawn, and there is no change feed. This
-pipeline ingests daily max/min temperature and precipitation for every station from 2016 on, straight from NOAA's
-public S3 bucket. It never reads a partition while NOAA is halfway through rewriting it, and it tells a real
-correction from a mere renaming. Inserts, updates and withdrawals are applied with an audit row each, and new
-versions are published atomically, so the API and the chart always read one consistent snapshot.
+NOAA republishes all of GHCN-Daily, its global archive of daily weather observations, every day. Every
+historical year gets new file names, some old values are quietly corrected or withdrawn, and there is no change
+feed. This pipeline ingests daily max/min temperature and precipitation for every station from 2016 on, straight
+from NOAA's public S3 bucket. It never reads a partition while NOAA is halfway through rewriting it, and it tells
+a real correction from a mere renaming. Every inserted, corrected and withdrawn reading gets an audit row, and new
+versions are published atomically: the API and the chart always read one whole version, even mid-publish or
+after a crash.
 
-**Status: phase 2 of 4 done.** The pipeline captures every partition safely, publishes versioned snapshots with an
-audit of every inserted, corrected and withdrawn reading, and checks them with dbt before they go live. A nightly
-run on the author's Mac is measuring how often NOAA really changes history; the results will appear here once
-those runs exist. Design: [docs/DESIGN.md](docs/DESIGN.md).
+![The chart page: Atlanta's daily temperature and precipitation since 2016, what NOAA changed for the station, and the published versions](docs/chart.png)
 
-| Phase | What | State |
-|---|---|---|
-| 0 | Repo, pinned Python 3.13 environment, CI, tool spike (dbt-duckdb on DuckDB 2.0) | done |
-| 1 | Capture every partition safely: pin one generation, reject torn reads, contract, fingerprint; daily schedule | done |
-| 2 | Keyed diff with an audit log (inserts, updates, withdrawals), atomic versioned publish, dbt tests | done |
-| 3 | Backfill benchmark, resumable runs, Airflow 3 DAG over the partitions | next |
-| 4 | FastAPI + chart, revision report from real captures, results-first README | planned |
+*The chart page on the offline demo (`make demo-serve`). Version 2 corrected one of Atlanta's readings, and the
+audit shows the old and new value.*
 
-**Stack:** Python 3.13, DuckDB, Parquet, boto3 (anonymous S3), dbt, Airflow 3, FastAPI, pytest, GitHub Actions.
+## Results
+
+<!-- results:start (make readme) -->
+**Backfill** (Apple M2 Max, 32 GB, 2026-12-05, `backfill-20261205-apple-m2-max.json`):
+
+| Measure | Result |
+|---|---|
+| Rows captured and published, 2016 to now × TMAX/TMIN/PRCP | **216,945,703** in 33 partitions (777 MB of Parquet) |
+| Time, empty directory to published version | **77 s** (capture 50 s, publish with all dbt checks 27 s) |
+| Peak memory (largest process) | capture 1.24 GB, publish 7.27 GB (DuckDB capped at 6 GB) |
+| Killed (SIGKILL) after 16 of 33 partitions, then rerun | rerun skipped the 16 finished partitions and downloaded only the other 17; **33/33** fingerprints equal to the uninterrupted run |
+| Next night, NOAA changed nothing | **2.5 s**, no new version |
+
+**API** (`api-latency-20261205-apple-m2-max.json`): the full daily series of a station since 2016 (median 3,962 days), read from views over all 216,945,703 rows: p50 181 ms, **p95 195 ms** for one client; p95 1269 ms with four clients at once (100 stations).
+
+**How often NOAA really changes the data:** measured by the nightly job (`scripts/install-capture.sh`). This fills in from `results/revisions.json` (`make report && make readme`) once it has run for a while.
+
+**Offline demo** (`make demo`, `results/demo.json`, also run in CI): 90,993 real readings of 8 stations replayed through four nights. A rename publishes nothing, four scripted revisions produce exactly four audit rows in a new version, and a partial publish is held back while readers stay on the previous version. CI fails if a checkout does not reproduce the file exactly.
+<!-- results:end -->
+
+## How it works
+
+```
+NOAA s3://noaa-ghcn-pds (anonymous)       one partition = one year × one element, e.g. 2024/TMAX (~4–11M rows)
+  │ capture: list → pin ONE generation (one UUID, parts 0..n-1, settled 10 min)
+  │          → GET each file with If-Match on its listed ETag, check the size → list again: same inventory?
+  │          → data contract → logical fingerprint (order- and file-split-independent)
+  │            same fingerprint as last time: "renamed", nothing kept     different: keep a verified snapshot
+  ▼
+snapshots/<year>/<element>/<uuid>-<digest>/   content-addressed, never modified, renamed or deleted
+  │ publish: keyed diff (FULL OUTER JOIN, IS DISTINCT FROM) → audit rows, one transaction, version "pending"
+  │          a partition that withdraws > max(100, 1%) of its rows is held back for a human
+  │          → manifest → dbt builds the version's marts and runs 19 data checks (a failure rolls back)
+  │          → os.replace(CURRENT): the commit point → "published"
+  ▼
+published/CURRENT → manifests/vN.json → versions/vN/marts.duckdb, audit/vN.parquet
+  │
+  ├─ FastAPI: every request pins one version (or ?at=vN for a page's several requests)
+  └─ chart page: a station's daily series, NOAA-flagged readings, and what NOAA changed for it
+
+Scheduling: `ghcn nightly` (capture + publish) from launchd, or the Airflow 3 DAG: one mapped capture per
+partition, retried on its own, then publish (trigger rule all_done).
+```
+
+## What it guarantees, and the test that proves it
+
+| Guarantee | Proven by |
+|---|---|
+| A listing that mixes two NOAA generations, misses a part, or is still being uploaded is never read | `test_torn_reads.py` |
+| A file deleted, replaced (even at the same size) or truncated during the read is rejected; nothing is written | `test_torn_reads.py` |
+| A renamed generation with identical rows changes nothing and publishes no version | `test_capture.py`, `test_publish.py` |
+| Every insert, value correction, flag-only change and withdrawal is audited once, with old and new values | `test_diff.py`, `test_publish.py` |
+| A partition that would withdraw more than 1% of its rows (a likely partial publish) is held back | `test_publish.py` |
+| A failing dbt data test (for example 999.9 °C with a blank QC flag) blocks the version | `test_publish.py` |
+| **A real `ghcn nightly` process killed with SIGKILL at any of 8 crash points, or killed again while recovering, reaches on the next run exactly the state an uninterrupted run reaches** | `test_kill.py` |
+| A killed run's dbt child keeps the writer lock until it exits, so no run starts under a build still writing | `test_kill.py` |
+| The API serves one whole version per request while the next is published, after a crashed publish, and after old versions are pruned | `test_api.py` |
+| Under Airflow, one partition that breaks the data contract fails alone; the others are captured and published | `test_airflow.py` (CI job `airflow`) |
+| A checkout reproduces the committed demo results exactly | `make demo` (CI) |
+
+Every defense was also checked by breaking it on purpose and watching its test fail (see
+[docs/DESIGN.md](docs/DESIGN.md)).
 
 ## Run it
 
-Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 for this project if needed).
+Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 for the project).
 
 ```sh
-make sync                 # install the pinned environment
-make check                # lint, format check and tests on the working folder
-make ci                   # the same checks on a fresh clone of what is committed (run before git push)
-uv run ghcn capture       # check all 33 partitions; the first run downloads about 800 MB to ~/ghcn-data
-uv run ghcn publish       # diff, audit, build and check with dbt, then publish a new version if anything changed
-uv run ghcn changes       # the revision report: what each published version inserted, corrected or withdrew
-uv run ghcn status        # what the captures have recorded, and the live version
-scripts/install-capture.sh  # macOS: run `ghcn nightly` (capture, then publish) at 22:15 (launchd)
+make sync          # the pinned environment
+make demo          # offline: a real 8-station sample through four nights; must reproduce results/demo.json
+make demo-serve    # the same, then the API and chart page on http://127.0.0.1:8000
+make check         # lint, format check and the 103 tests, including the crash matrix
+make ci            # the same checks on a fresh clone of what is committed: run before pushing
+```
+
+On the real data (the first capture downloads about 780 MB to `~/ghcn-data`):
+
+```sh
+uv run ghcn nightly        # capture every partition, then publish a new version if anything changed
+uv run ghcn serve          # the API and chart page on http://127.0.0.1:8000
+uv run ghcn changes        # what each published version inserted, corrected or withdrew
+uv run ghcn report         # how often NOAA really changed the data, night by night
+uv run ghcn status         # the latest check of every partition, and the live version
+scripts/install-capture.sh # macOS: run `ghcn nightly` at 22:15 every day (launchd)
+make airflow-ui            # or: the same pipeline as an Airflow 3 DAG, with Airflow's UI
+make bench                 # the backfill benchmark (downloads about 1.6 GB) → results/
 ```
 
 `GHCN_LIVE=1 uv run pytest tests/test_live.py` checks the data contract against NOAA's live bucket.
 
-## What phase 1 guarantees, and the test that proves it
+**Stack:** Python 3.13, DuckDB, Parquet, boto3 (anonymous S3), dbt (dbt-duckdb), Airflow 3, FastAPI, pytest
+with moto, GitHub Actions.
 
-| Guarantee | Test |
+## Layout
+
+| Path | What |
 |---|---|
-| A listing that mixes two NOAA generations, misses a part, or is still being uploaded is rejected before any read | `test_torn_reads.py` |
-| A file deleted, replaced (even at the same size) or truncated during the read is rejected | `test_torn_reads.py` |
-| A file added while we download is rejected (the inventory is checked again after) | `test_torn_reads.py` |
-| A failed attempt leaves nothing on disk; a retry after NOAA finishes succeeds | `test_torn_reads.py` |
-| Schema drift, duplicate keys, foreign dates, unknown flags and corrupt files reject the partition | `test_contract.py` |
-| The fingerprint ignores file names, order and splits, and catches any value or flag change | `test_fingerprint.py` |
-| New, unchanged, renamed and changed generations are told apart; only new and changed copies are kept | `test_capture.py` |
-| A file changed under the same UUID is noticed; a run killed mid-publish recovers without trusting a stale copy | `test_capture.py` |
-
-## What phase 2 guarantees, and the test that proves it
-
-| Guarantee | Test |
-|---|---|
-| Every insert, value correction, flag-only correction and withdrawal is audited once, with old and new values | `test_diff.py`, `test_publish.py` |
-| Publishing again, or after a mere renaming, creates no version | `test_publish.py` |
-| A partition that would withdraw more than 1% of its rows is held back, not published | `test_publish.py` |
-| A crash before the swap leaves readers on the old version and the audit clean; a crash after it is recorded | `test_publish.py` |
-| Files a published version reads are never modified, renamed or deleted, even if NOAA rewrites a UUID | `test_publish.py`, `test_capture.py` |
-| A broken station list never blocks new observations | `test_publish.py` |
-| A failing dbt data test (for example 999.9 °C with a blank QC flag) blocks the version | `test_publish.py` |
-| The fixed-width station list parses to the right places (Atlanta, Sydney, Vostok) and rejects broken lines | `test_stations.py` |
-
-First real run (2026-12-05, Apple M2 Max), `ghcn nightly` from an empty data directory: 216,945,703 observations
-in 33 partitions plus 133,041 stations captured and published, all 19 dbt checks passing, in 79 s (DuckDB capped
-at 6 GB). A night when NOAA changed nothing takes 2.7 s and publishes nothing.
+| `src/ghcn_revisions/` | the pipeline: `generation.py` (pinning and torn-read defenses), `capture.py`, `fingerprint.py`, `contract.py`, `diff.py`, `publish.py`, `marts.py` (dbt), `api.py`, `cli.py` |
+| `src/ghcn_revisions/dbt_project/` | the marts and the 19 data checks that gate every version |
+| `airflow/dags/ghcn_nightly.py` | the Airflow 3 DAG (its own pinned environment: `airflow/requirements.txt`) |
+| `tests/` | unit, crash, API and Airflow tests against a fake NOAA (moto) |
+| `bench/`, `results/` | benchmarks and their committed results |
+| `demo/` | the offline demo and its bundled real sample |
+| `docs/DESIGN.md` | the design, the decisions, and what each review found |
 
 ## Data
 
 [GHCN-Daily](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily)
 from NOAA's National Centers for Environmental Information, read from the
 [NOAA GHCN dataset on the AWS Open Data Registry](https://registry.opendata.aws/noaa-ghcn/)
-(`s3://noaa-ghcn-pds`, no account needed). Citation: Menne, M.J., I. Durre, R.S. Vose, B.E. Gleason and
-T.G. Houston, 2012: An Overview of the Global Historical Climatology Network-Daily Database. *Journal of
-Atmospheric and Oceanic Technology*, 29, 897–910.
+(`s3://noaa-ghcn-pds`, no account needed). The demo sample in `demo/sample/` is an unmodified slice of it.
+Citation: Menne, M.J., I. Durre, R.S. Vose, B.E. Gleason and T.G. Houston, 2012: An Overview of the Global
+Historical Climatology Network-Daily Database. *Journal of Atmospheric and Oceanic Technology*, 29, 897–910.
 
 This project is about data engineering, not climate science. It makes no claims about temperature trends.
